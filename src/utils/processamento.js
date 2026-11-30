@@ -153,7 +153,17 @@ function isPlaceholder(value) {
   return !normalized || ['-', 'n a', 'na', 'n a o mapeado', 'nao mapeado', 'not mapped', 'nao informado', 'sem informacao', 's descricao'].includes(normalized)
 }
 
-function createHeaderInfo(rows = []) {
+function hasTransmissionId(value) {
+  const normalized = normalizeText(value)
+  return Boolean(normalized) && !['-', 'n a', 'na', 'nao informado', 'sem transmissao', 'transmissao nao informada', 'eventual'].includes(normalized)
+}
+
+function normalizeIdentityPart(value, fallback) {
+  const normalized = normalizeText(value)
+  return normalized || fallback
+}
+
+function createHeaderInfo(rows = [], maxScanRows = 8) {
   if (!Array.isArray(rows) || rows.length === 0) {
     return { headers: [], headerRow: 0, dataStart: 0 }
   }
@@ -166,7 +176,7 @@ function createHeaderInfo(rows = []) {
 
   let bestRow = 0
   let bestScore = 0
-  const scanLimit = Math.min(rows.length, 8)
+  const scanLimit = Math.min(rows.length, maxScanRows)
 
   for (let rowIndex = 0; rowIndex < scanLimit; rowIndex += 1) {
     const row = Array.isArray(rows[rowIndex]) ? rows[rowIndex] : []
@@ -329,9 +339,12 @@ function statusFromValues(values) {
   const active = values.filter(value => !isPlaceholder(value))
   if (active.length === 0) return 'Vazio'
   if (active.some(value => /atras|bloquead|overdue/i.test(String(value)))) return 'On delayed'
-  return active.every(value => /liberad|conclu|complete|100%|\bok\b/i.test(String(value)))
-    ? 'Complete'
-    : 'Ongoing'
+  return active.every(value => {
+    const normalized = normalizeText(value)
+    const explicitlyNotReleased = normalized.includes('nao liberad') || normalized.includes('nao conclu')
+    const completed = normalized.includes('liberad') || normalized.includes('conclu') || normalized.includes('complet') || normalized.includes('100%') || normalized === 'ok'
+    return completed && !explicitlyNotReleased
+  }) ? 'Complete' : 'Ongoing'
 }
 
 function aggregateStatuses(statuses) {
@@ -341,24 +354,42 @@ function aggregateStatuses(statuses) {
   return active.every(status => status === 'Complete') ? 'Complete' : 'Ongoing'
 }
 
+
+function flattenSheetRows(value) {
+  if (!Array.isArray(value) || value.length === 0) return []
+  // Aceita tanto uma única tabela 2D quanto uma coleção de tabelas 3D.
+  if (Array.isArray(value[0]) && Array.isArray(value[0][0])) {
+    return value.flatMap(table => Array.isArray(table) ? table : [])
+  }
+  return value
+}
+
 export function processarDados(sheets = {}) {
   const trMap = new Map()
   const supRiscoMap = new Map()
 
   const safeSheets = {
-    followUp: Array.isArray(sheets.followUp) ? sheets.followUp : [],
-    saturacao: Array.isArray(sheets.saturacao) ? sheets.saturacao : [],
-    bordomaquina: Array.isArray(sheets.bordomaquina) ? sheets.bordomaquina : [],
+    followUp: flattenSheetRows(sheets.followUp),
+    saturacao: flattenSheetRows(sheets.saturacao),
+    bordomaquina: flattenSheetRows(sheets.bordomaquina),
     comerciais: Array.isArray(sheets.comerciais) ? sheets.comerciais : [],
-    prpo: Array.isArray(sheets.prpo) ? sheets.prpo : [],
-    sourcingPlans: Array.isArray(sheets.sourcingPlans) ? sheets.sourcingPlans : (Array.isArray(sheets.sourcingPlan) && sheets.sourcingPlan.length ? [sheets.sourcingPlan] : [])
+    prpo: flattenSheetRows(sheets.prpo),
+    sourcingPlans: Array.isArray(sheets.sourcingPlans) ? sheets.sourcingPlans : (Array.isArray(sheets.sourcingPlan) && sheets.sourcingPlan.length ? [sheets.sourcingPlan] : []),
+    planejamento: Array.isArray(sheets.planejamento) ? sheets.planejamento : [],
+    engenhariaMecanica: Array.isArray(sheets.engenhariaMecanica) ? sheets.engenhariaMecanica : [],
+    engenhariaControls: Array.isArray(sheets.engenhariaControls) ? sheets.engenhariaControls : [],
+    comerciaisSap: Array.isArray(sheets.comerciaisSap) ? sheets.comerciaisSap : []
   }
 
   function getOrCreateCard(trId) {
     const id = cleanTr(trId)
-    if (!trMap.has(id)) {
-      trMap.set(id, {
+    const mapKey = normalizeText(id)
+    if (!mapKey) return null
+    if (!trMap.has(mapKey)) {
+      trMap.set(mapKey, {
         id,
+        uid: `transmission:${mapKey}`,
+        virtual: false,
         cliente: 'N/A',
         projeto: 'N/A',
         projetoWBS: 'N/A',
@@ -369,14 +400,53 @@ export function processarDados(sheets = {}) {
         qtd: 1,
         construtivo: null,
         engenharia: createEngineeringStructure(),
-        manufatura: { estrategia: '', montagemMecanica: '', medicao3D: '', bordoMaquina: '', inspecaoQualidade: '', entregaDispositivo: EMPTY_TRIPLE() },
+        manufatura: { estrategia: '', localMontagem: '', montagemMecanica: '', medicao3D: '', bordoMaquina: '', inspecaoQualidade: '', entregaDispositivo: EMPTY_TRIPLE(), marcos: {} },
         riscoFornecedor: { saturacaoPerc: 0, nota: 'N/A' },
         pcp: null,
         materiais: { comerciais: [], construtivos: [] },
         logisticaAdvanced: {}
       })
     }
-    return trMap.get(id)
+    return trMap.get(mapKey)
+  }
+
+  function getOrCreateVirtualCard(project, line, operation) {
+    const projectValue = String(project ?? '').trim()
+    const lineValue = String(line ?? '').trim()
+    const operationValue = String(operation ?? '').trim()
+    if (![projectValue, lineValue, operationValue].every(value => value && !isPlaceholder(value))) return null
+
+    // O nome exibido é o mesmo em todos os cartões virtuais. A identidade
+    // é composta pelas três dimensões normalizadas, sem usar esse nome como chave.
+    const parts = [
+      normalizeIdentityPart(projectValue, '__projeto__'),
+      normalizeIdentityPart(lineValue, '__linha__'),
+      normalizeIdentityPart(operationValue, '__operacao__')
+    ]
+    const uid = `virtual:${parts.map(part => encodeURIComponent(part)).join('|')}`
+    if (!trMap.has(uid)) {
+      trMap.set(uid, {
+        id: 'MATERIAIS DA OPERAÇÃO',
+        uid,
+        virtual: true,
+        cliente: 'N/A',
+        projeto: projectValue,
+        projetoWBS: '',
+        linha: lineValue,
+        linhaOp: lineValue,
+        operacao: operationValue,
+        descricao: 'Materiais associados à operação sem transmissão individual',
+        qtd: 1,
+        construtivo: null,
+        engenharia: createEngineeringStructure(),
+        manufatura: { estrategia: '', localMontagem: '', montagemMecanica: '', medicao3D: '', bordoMaquina: '', inspecaoQualidade: '', entregaDispositivo: EMPTY_TRIPLE(), marcos: {} },
+        riscoFornecedor: { saturacaoPerc: 0, nota: 'N/A' },
+        pcp: null,
+        materiais: { comerciais: [], construtivos: [] },
+        logisticaAdvanced: {}
+      })
+    }
+    return trMap.get(uid)
   }
 
   // 1. Risco/saturação de fornecedores
@@ -402,11 +472,15 @@ export function processarDados(sheets = {}) {
 
     const card = getOrCreateCard(transmission)
     const operation = readField(row, boardInfo, ['operacao', 'operation'], 2)
-    if (hasValue(operation)) card.operacao = String(operation).trim()
+    if (hasValue(operation) && isPlaceholder(card.operacao)) card.operacao = String(operation).trim()
+    const assemblyLocation = readField(row, boardInfo, ['local de montagem', 'local montagem', 'assembly location'], 4)
+    if (hasValue(assemblyLocation)) card.manufatura.localMontagem = String(assemblyLocation).trim()
+    const priority = readField(row, boardInfo, ['prioridade', 'priority'], 5)
+    if (hasValue(priority)) card.manufatura.prioridade = String(priority).trim()
 
     const deliveryDate = readDate(readField(row, boardInfo, ['data de entrega do dispositivo', 'entrega do dispositivo', 'data entrega', 'data'], 3))
     const deliveryTriple = readDateTriple(row, boardInfo, ['entrega do dispositivo', 'entrega dispositivo', 'data entrega dispositivo', 'device delivery', 'delivery of device'])
-    if (!deliveryTriple.realizado) deliveryTriple.realizado = deliveryDate
+    if (!deliveryTriple.previsto && !deliveryTriple.planejado && !deliveryTriple.realizado) deliveryTriple.previsto = deliveryDate
 
     const projectElectrical = readEngineeringValue(row, boardInfo, ['projeto eletrico', 'proj ele'], 6)
     const projectTopographic = readEngineeringValue(row, boardInfo, ['topografico', 'projeto topografico', 'proj top'], 8)
@@ -470,6 +544,14 @@ export function processarDados(sheets = {}) {
     card.manufatura.medicao3D = String(card.pcp.medicao3D || '').trim()
     card.manufatura.bordoMaquina = String(card.pcp.bordoMaquina || '').trim()
     card.manufatura.entregaDispositivo = deliveryTriple
+    card.manufatura.marcos = {
+      ...(card.manufatura.marcos || {}),
+      montagemMecanica: card.manufatura.montagemMecanica,
+      medicao3D: card.manufatura.medicao3D,
+      bordoMaquina: card.manufatura.bordoMaquina,
+      inspecaoQualidade: card.manufatura.inspecaoQualidade,
+      entregaDispositivo: deliveryTriple
+    }
   })
 
   // 3. Follow-up: projeto, linha, estratégia e dados construtivos
@@ -478,20 +560,40 @@ export function processarDados(sheets = {}) {
     if (!Array.isArray(row) || row.length < 5) return
 
     const transmission = cleanTr(readField(row, followInfo, ['transmissao', 'id da transmissao', 'transmission'], 4))
-    if (!transmission || normalizeText(transmission).includes('transmissao')) return
-
-    const cliente = String(readField(row, followInfo, ['cliente', 'customer'], 0) ?? '').trim()
+    const cliente = String(readField(row, followInfo, ['cliente', 'customer', 'projeto'], 0) ?? '').trim()
     const wbs = String(readField(row, followInfo, ['wbs', 'estrutura analitica'], 1) ?? '').trim()
     const projectColumn = findColumn(followInfo.headers, ['nome do projeto', 'nome projeto', 'project name', 'project', 'projeto'], ['wbs'])
     const projetoLido = projectColumn >= 0 ? row[projectColumn] : null
     const projeto = String(firstAvailable(projetoLido, cliente, wbs, 'N/A')).trim()
-    const linha = String(readField(row, followInfo, ['linha', 'line'], 2) ?? '').trim()
-    const operacao = String(readField(row, followInfo, ['operacao', 'operation', 'operation code'], -1) ?? '').trim()
+    const combinedLineOperationIndex = findColumn(followInfo.headers, ['linha op', 'line op'])
+    const combinedLineOperationHeader = combinedLineOperationIndex >= 0
+      ? normalizeText(followInfo.headers[combinedLineOperationIndex])
+      : ''
+    const combinedLineOperation = combinedLineOperationIndex >= 0
+      ? String(row[combinedLineOperationIndex] ?? '').trim()
+      : ''
+    const hasCombinedLineOperation = combinedLineOperationHeader.includes('linha op') || combinedLineOperationHeader.includes('line op')
+    const linha = hasCombinedLineOperation
+      ? ''
+      : String(readField(row, followInfo, ['linha', 'line'], 2) ?? '').trim()
+    const operacao = String(
+      readField(row, followInfo, ['operacao', 'operation', 'operation code'], -1) ||
+      (hasCombinedLineOperation ? combinedLineOperation : '')
+    ).trim()
     const descricao = String(readField(row, followInfo, ['descricao', 'description', 'operation description'], 3) ?? '').trim()
     const fornecedorName = String(readField(row, followInfo, ['fornecedor', 'supplier', 'fabricante'], 11) ?? '').trim().toUpperCase()
     const risk = supRiscoMap.get(fornecedorName) || { saturacaoPerc: 0, nota: 'N/A' }
 
-    const card = getOrCreateCard(transmission)
+    // Nunca cria cartão sem uma transmissão real ou sem as três dimensões
+    // necessárias para a transmissão virtual de materiais.
+    let card = null
+    if (hasTransmissionId(transmission)) {
+      card = getOrCreateCard(transmission)
+    } else if (projeto !== 'N/A' && hasValue(linha) && hasValue(operacao)) {
+      card = getOrCreateVirtualCard(projeto, linha, operacao)
+    }
+    if (!card) return
+
     card.cliente = cliente || card.cliente
     card.projeto = projeto || card.projeto
     card.projetoWBS = wbs || card.projetoWBS
@@ -511,7 +613,7 @@ export function processarDados(sheets = {}) {
       inicio: readDate(readField(row, followInfo, ['inicio', 'data inicio', 'start date'], 9)),
       entregaForn: readDate(readField(row, followInfo, ['entrega fornecedor', 'data entrega fornecedor', 'entrega prevista'], 12)),
       reprog: readDate(readField(row, followInfo, ['reprogramacao', 'data reprogramacao'], 14)),
-      entregaMfg: readDate(readField(row, followInfo, ['entrega manufatura', 'data entrega comau', 'entrega comau'], 13)),
+      entregaMfg: readDate(readField(row, followInfo, ['entrega manufatura', 'data entrega comau', 'entrega comau'], -1)),
       statusSys: String(readField(row, followInfo, ['status', 'status sistema', 'status follow up'], 15) ?? '').trim(),
       valorTot: readField(row, followInfo, ['valor total', 'valor ordem'], 16) || 0,
       respFollow: readField(row, followInfo, ['responsavel follow up', 'resp follow', 'responsavel'], 18) || '-',
@@ -556,20 +658,82 @@ export function processarDados(sheets = {}) {
     if (hasValue(measurement3D)) card.manufatura.medicao3D = String(measurement3D).trim()
   })
 
-  // 4. Sourcing Plan: classificação (coluna B) e transmissão (coluna M)
+  // 4. Transmissões em planejamento (PCP): cadastra transmissões previstas
+  // que ainda não aparecem no follow-up construtivo.
+  safeSheets.planejamento.forEach(planningTable => {
+    const planningInfo = createHeaderInfo(planningTable)
+    planningTable.slice(planningInfo.dataStart).forEach(row => {
+      if (!Array.isArray(row) || row.length < 3) return
+      const transmission = cleanTr(readField(row, planningInfo, ['transmissao', 'transmission'], 2))
+      if (!hasTransmissionId(transmission)) return
+      const card = getOrCreateCard(transmission)
+      const wbs = readField(row, planningInfo, ['cc', 'centro de custo', 'projeto wbs'], 1)
+      if (hasValue(wbs)) {
+        card.projetoWBS = String(wbs).trim()
+        if (isPlaceholder(card.projeto)) card.projeto = String(wbs).trim()
+      }
+      const description = readField(row, planningInfo, ['descricao', 'description'], 3)
+      if (hasValue(description) && (isPlaceholder(card.descricao) || card.descricao === 'S/ Descrição')) card.descricao = String(description).trim()
+      const supplier = readField(row, planningInfo, ['fornecedor', 'supplier'], 5)
+      if (hasValue(supplier)) card.manufatura.fornecedorPlanejamento = String(supplier).trim()
+      const expectedDelivery = readDate(readField(row, planningInfo, ['data de entrega prevista', 'entrega prevista'], 6))
+      if (expectedDelivery && !card.manufatura.entregaDispositivo.previsto) {
+        card.manufatura.entregaDispositivo = { ...card.manufatura.entregaDispositivo, previsto: expectedDelivery }
+      }
+      const planningStatus = readField(row, planningInfo, ['status'], 4)
+      if (hasValue(planningStatus)) card.manufatura.statusPlanejamento = String(planningStatus).trim()
+    })
+  })
+
+  // 5. Follow-up Comercial SAP: indexa OC/SAP para enriquecimento somente quando
+  // houver correspondência exata com o material do Sourcing Plan. Não replica
+  // pedidos por todo o projeto usando apenas o prefixo do PEP.
+  const commercialRows = []
+  safeSheets.comerciaisSap.forEach(table => {
+    const commercialInfo = createHeaderInfo(table)
+    table.slice(commercialInfo.dataStart).forEach(row => {
+      if (!Array.isArray(row) || row.length < 8) return
+      const po = readField(row, commercialInfo, ['pedidos de compra', 'numero da po', 'po'], 2)
+      const reference = readField(row, commercialInfo, ['num sap', 'referencia', 'codigo'], 10)
+      if (!hasValue(po) && !hasValue(reference)) return
+      commercialRows.push({
+        po: String(po ?? '').trim(),
+        referencia: String(reference ?? '').trim(),
+        fornecedor: String(readField(row, commercialInfo, ['fornecedor', 'supplier'], 8) ?? '').trim(),
+        fabricante: String(readField(row, commercialInfo, ['nome do fabricante', 'fabricante'], 9) ?? '').trim(),
+        descricao: String(readField(row, commercialInfo, ['descricao do material', 'descricao', 'material'], 11) ?? '').trim(),
+        qtdFornecida: readField(row, commercialInfo, ['quantidade fornecida'], 14),
+        qtdPendente: readField(row, commercialInfo, ['quantidade pendente'], 15),
+        dataEntregaPedido: readDate(readField(row, commercialInfo, ['data de entrega do pedido'], 16)),
+        nf: readField(row, commercialInfo, ['nota fiscal', 'nf'], 28),
+        dataNotaFiscal: readDate(readField(row, commercialInfo, ['data de emissao da nota'], 39)),
+        statusCompra: readField(row, commercialInfo, ['status'], 43),
+        elementoPEP: readField(row, commercialInfo, ['elemento pep'], 24),
+        centroCusto: readField(row, commercialInfo, ['nome centro de custo'], 52),
+        observacoes: readField(row, commercialInfo, ['observacoes'], 36)
+      })
+    })
+  })
+
+  // 6. Sourcing Plan: classificação (coluna B) e transmissão (coluna M)
   safeSheets.sourcingPlans.forEach(sourcingTable => {
     const sourcingInfo = createHeaderInfo(sourcingTable)
     sourcingTable.slice(sourcingInfo.dataStart).forEach(row => {
       if (!Array.isArray(row) || row.length === 0) return
       const type = readField(row, sourcingInfo, ['classe', 'classificacao', 'tipo de material', 'tipo de item', 'tipo', 'category', 'class', 'material type', 'item type'], 1)
       const transmission = cleanTr(readField(row, sourcingInfo, ['transmissao', 'id da transmissao', 'transmission'], 12))
-      if (!transmission || normalizeText(transmission).includes('transmissao')) return
-
-      const card = getOrCreateCard(transmission)
       const projectColumn = findColumn(sourcingInfo.headers, ['nome do projeto', 'nome projeto', 'project name', 'project', 'projeto'], ['wbs'])
       const sourceProject = projectColumn >= 0 ? row[projectColumn] : null
       const sourceLine = readField(row, sourcingInfo, ['linha', 'line'])
       const sourceOperation = readField(row, sourcingInfo, ['operacao', 'operation', 'operation code'])
+
+      let card = null
+      if (hasTransmissionId(transmission)) {
+        card = getOrCreateCard(transmission)
+      } else {
+        card = getOrCreateVirtualCard(sourceProject, sourceLine, sourceOperation)
+      }
+      if (!card) return
       if (hasValue(sourceProject)) card.projeto = String(sourceProject).trim()
       if (hasValue(sourceLine)) card.linha = String(sourceLine).trim()
       if (hasValue(sourceOperation)) card.operacao = String(sourceOperation).trim()
@@ -627,7 +791,77 @@ export function processarDados(sheets = {}) {
   safeSheets.comerciais.forEach(processLegacyCommercialSheet)
   if (safeSheets.prpo.length) processLegacyCommercialSheet(safeSheets.prpo)
 
-  // 6. Fallback construtivo para transmissões que ainda não têm a linha do Sourcing Plan
+  // Enriquecimento SAP apenas por referência/OC exatas; uma referência sem OC
+  // só é usada quando resulta em um único registro na fonte.
+  if (commercialRows.length) {
+    const byPoAndReference = new Map()
+    const byReference = new Map()
+    commercialRows.forEach(entry => {
+      const refKey = normalizeText(entry.referencia)
+      const poKey = normalizeText(entry.po)
+      if (refKey && poKey) byPoAndReference.set(`${poKey}|${refKey}`, entry)
+      if (refKey) {
+        const matches = byReference.get(refKey) || []
+        matches.push(entry)
+        byReference.set(refKey, matches)
+      }
+    })
+    trMap.forEach(card => {
+      ;['comerciais', 'construtivos'].forEach(category => {
+        card.materiais[category].forEach(material => {
+          const refKey = normalizeText(material.referencia)
+          const poKey = normalizeText(material.po)
+          let entry = poKey && refKey ? byPoAndReference.get(`${poKey}|${refKey}`) : null
+          if (!entry && refKey && (byReference.get(refKey) || []).length === 1) entry = byReference.get(refKey)[0]
+          if (!entry) return
+          material.fornecedor = entry.fornecedor || material.fornecedor
+          material.fabricante = entry.fabricante || material.fabricante
+          material.nf = entry.nf || material.nf || ''
+          material.sap = entry.referencia
+          material.qtdFornecida = entry.qtdFornecida
+          material.qtdPendente = entry.qtdPendente
+          material.dataEntregaPedido = entry.dataEntregaPedido
+          material.dataNotaFiscal = entry.dataNotaFiscal
+          material.statusCompra = entry.statusCompra
+          material.elementoPEP = entry.elementoPEP
+          material.centroCusto = entry.centroCusto
+          material.observacoesCompra = entry.observacoes
+        })
+      })
+    })
+  }
+
+  // 7. Engenharia: somente associa linhas cujo identificador de transmissão
+  // coincide exatamente com um cartão já criado. O arquivo de Engenharia traz
+  // códigos de OP/PEP e itens, mas não é seguro deduzir a transmissão pelo projeto.
+  const processEngineeringTables = (tables, groupKey) => {
+    tables.forEach(table => {
+      const info = createHeaderInfo(table, 20)
+      table.slice(info.dataStart).forEach(row => {
+        if (!Array.isArray(row) || row.length === 0) return
+        const sourceTransmission = cleanTr(readField(
+          row,
+          info,
+          ['transmissao', 'id da transmissao', 'transm de desenhos e protocolos'],
+          -1
+        ))
+        if (!hasTransmissionId(sourceTransmission)) return
+        const card = Array.from(trMap.values()).find(item => normalizeText(item.id) === normalizeText(sourceTransmission))
+        if (!card) return
+
+        ENGINEERING_DELIVERABLES[groupKey].forEach(config => {
+          const incoming = readEngineeringDeliverable(row, info, config)
+          const hasIncoming = hasValue(incoming.valor) || incoming.link || Object.values(incoming.datas).some(Boolean)
+          if (hasIncoming) mergeEngineeringDeliverable(card.engenharia[groupKey], config.key, incoming)
+        })
+      })
+    })
+  }
+
+  processEngineeringTables(safeSheets.engenhariaMecanica, 'mecanica')
+  processEngineeringTables(safeSheets.engenhariaControls, 'controls')
+
+  // 8. Fallback construtivo para transmissões que ainda não têm a linha do Sourcing Plan
   trMap.forEach(card => {
     if (card.construtivo && card.materiais.construtivos.length === 0) {
       const constructive = card.construtivo
@@ -682,7 +916,8 @@ export function processarDados(sheets = {}) {
       card.manufatura.medicao3D,
       card.manufatura.bordoMaquina,
       card.manufatura.inspecaoQualidade,
-      card.pcp?.testes
+      card.pcp?.testes,
+      card.manufatura.statusPlanejamento
     ]
     const manufacturingHasData = manufacturingValues.some(value => !isPlaceholder(value))
     const manufacturingStatus = manufacturingHasData

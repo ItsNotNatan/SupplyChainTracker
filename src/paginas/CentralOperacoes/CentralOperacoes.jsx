@@ -1,6 +1,5 @@
 import React from 'react'
 import { Eye, Settings, ArrowRight } from 'lucide-react'
-import logoComau from '../../assets/logo-comau.png'
 import './CentralOperacoes.css'
 
 export default function CentralOperacoes({ onOpenSupplyChain, onOpenDatabase, hasLoadedData = false }) {
@@ -24,7 +23,7 @@ export default function CentralOperacoes({ onOpenSupplyChain, onOpenDatabase, ha
 
       <div className="sct-home-hub-content">
         <header className="sct-home-hub-header">
-          <img src={logoComau} alt="Logo COMAU" className="sct-home-hub-logo" />
+          <span className="sct-home-hub-wordmark" aria-label="COMAU">COMAU</span>
           <span className="sct-home-kicker">PLATAFORMA DE GESTÃO DA CADEIA DE SUPRIMENTOS</span>
 
           <h1 className="sct-home-greeting">

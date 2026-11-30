@@ -1,4 +1,4 @@
-import { CheckCircle2, AlertCircle, Circle, Minus } from 'lucide-react'
+import { Check, CheckCheck, AlertCircle, Circle, Minus } from 'lucide-react'
 
 export function excelToJSDate(value) {
   if (value === undefined || value === null || value === '') return null
@@ -40,9 +40,9 @@ export function cleanTr(value) {
 export function getTheme(status) {
   switch (status) {
     case 'Complete':
-      return { b: 'border-complete', bg: 'bg-complete', Icon: CheckCircle2, t: 'Concluído no prazo', c: 'complete' }
+      return { b: 'border-complete', bg: 'bg-complete', Icon: CheckCheck, t: 'Concluído no prazo', c: 'complete' }
     case 'Complete late':
-      return { b: 'border-complete-late', bg: 'bg-complete-late', Icon: CheckCircle2, t: 'Concluído após o prazo', c: 'complete-late' }
+      return { b: 'border-complete-late', bg: 'bg-complete-late', Icon: Check, t: 'Concluído após o prazo', c: 'complete-late' }
     case 'On delayed':
       return { b: 'border-delayed', bg: 'bg-delayed', Icon: AlertCircle, t: 'Atraso/Risco', c: 'delayed' }
     case 'Ongoing':

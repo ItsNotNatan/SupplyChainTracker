@@ -1,6 +1,7 @@
-Coloque o arquivo original da logo COMAU nesta pasta com o nome:
-logo-comau.png
+O arquivo oficial logo-comau.png não estava presente no pacote-base recebido.
 
-A landing page importa a imagem por:
-- src/paginas/CentralOperacoes/CentralOperacoes.jsx: ../../assets/logo-comau.png
-- src/componentes/Cabecalho.jsx: ../assets/logo-comau.png
+Para usar a imagem oficial futuramente:
+1. Coloque o arquivo em src/assets/logo-comau.png.
+2. Atualize src/componentes/Cabecalho.jsx e src/paginas/CentralOperacoes/CentralOperacoes.jsx para usar a imagem.
+
+Enquanto isso, os componentes exibem uma identificação tipográfica “COMAU” para que a aplicação não dependa de um arquivo ausente.

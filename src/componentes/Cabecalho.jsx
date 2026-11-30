@@ -1,11 +1,10 @@
 import { Home } from 'lucide-react'
-import logoComau from '../assets/logo-comau.png'
 
 export default function Cabecalho({ onHome }) {
   return (
     <header className="app-header">
       <div className="header-title-wrapper">
-        <img src={logoComau} alt="COMAU" className="header-logo-img" />
+        <span className="header-comau-wordmark" aria-label="COMAU">COMAU</span>
         <h1 className="header-title">
           SUPPLY CHAIN <span className="brand-tracker">TRACKER</span>
         </h1>

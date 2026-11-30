@@ -309,3 +309,11 @@
     transition: none;
   }
 }
+
+
+.sct-home-hub-wordmark {
+  display: inline-flex; align-items: center; justify-content: center;
+  margin-bottom: 1.35rem; color: #111827; font-family: Arial, sans-serif;
+  font-size: clamp(2.6rem, 7vh, 4.25rem); font-weight: 900;
+  letter-spacing: -.09em; line-height: 1;
+}

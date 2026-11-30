@@ -2744,3 +2744,209 @@ body {
     font-size: 1.35rem;
   }
 }
+
+
+/* Ajustes consolidados da reunião de 27/11/2026 */
+.dashboard-workspace { background: #fff; }
+.filters-bar { gap: .55rem; padding: .55rem 1rem; margin-bottom: .25rem; }
+.filter-label { font-size: .72rem; }
+.filter-clear-button { width: 2.15rem; height: 2.15rem; min-width: 2.15rem; }
+.transmission-status-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem;
+  padding: .45rem 1rem .3rem;
+}
+.transmission-kpi {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .38rem;
+  width: auto;
+  min-width: 4.4rem;
+  min-height: 2.2rem;
+  height: 2.2rem;
+  padding: .25rem .5rem;
+  border-width: 1px;
+  border-left-width: 3px;
+  border-radius: .45rem;
+  box-shadow: none;
+}
+.transmission-kpi:hover { transform: none; }
+.transmission-kpi-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: 0 0 1.25rem;
+  background: transparent;
+}
+.transmission-kpi-value { font-size: 1rem; line-height: 1; }
+.transmission-kpi-label { display: none; }
+.transmission-status-kpis .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.cards-result-count { display: none !important; }
+
+/* Hierarquia sem rótulos redundantes nem linhas divisórias pesadas. */
+.hierarchy-project { padding: .65rem 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+.hierarchy-project-header { padding: .15rem .25rem .35rem; border: 0; }
+.hierarchy-lines { gap: .3rem; padding: .25rem 0 0 .75rem; }
+.hierarchy-line { padding-left: .5rem; border: 0; }
+.hierarchy-line-header, .hierarchy-operation-header { margin-bottom: .35rem; }
+.hierarchy-operations { gap: .45rem; padding-left: .3rem; }
+.hierarchy-operation { padding: .3rem 0 .5rem; border: 0; border-radius: 0; background: transparent; }
+.hierarchy-toggle { display: inline-flex; align-items: center; gap: .38rem; min-width: 0; padding: .2rem .25rem; border: 0; background: transparent; color: var(--text-main); cursor: pointer; text-align: left; }
+.hierarchy-toggle:hover { color: var(--cyan-mid); }
+.hierarchy-toggle h2, .hierarchy-toggle h3, .hierarchy-toggle h4 { min-width: 0; margin: 0; font-weight: 750; overflow-wrap: anywhere; }
+.hierarchy-toggle h2 { font-size: .94rem; }
+.hierarchy-toggle h3 { font-size: .82rem; }
+.hierarchy-toggle h4 { font-size: .76rem; }
+.hierarchy-toggle > svg:first-child { flex: 0 0 auto; transition: transform .15s ease; }
+.hierarchy-toggle > svg:first-child.is-collapsed { transform: rotate(-90deg); }
+.hierarchy-heading-icon { width: 1.15rem; height: 1.15rem; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--cyan-mid); }
+.hierarchy-item-count { font-size: .64rem; }
+.hierarchy-cards-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; }
+.transmission-card { min-width: 0; padding: .7rem; }
+.transmission-card .transmission-card-header { display: flex; justify-content: space-between; align-items: center; }
+.transmission-card-kind { display: inline-flex; align-items: center; color: var(--cyan-mid); }
+.transmission-card .transmission-title {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  font-size: clamp(.58rem, .78vw, .84rem);
+  letter-spacing: -.025em;
+  line-height: 1.25;
+  overflow: visible;
+}
+.transmission-card .card-desc { font-size: .68rem; line-height: 1.35; }
+.transmission-card .card-stages { gap: .3rem; }
+.transmission-card .stage-box { padding: .35rem .2rem; }
+.transmission-card .stage-title { font-size: .55rem; }
+
+/* Cabeçalho do modal permanece fixo enquanto o conteúdo interno rola. */
+.modal-header { display: block; flex: 0 0 auto; padding: .85rem 1.15rem .65rem; }
+.modal-header-info { display: block; width: 100%; }
+.modal-header-main { display: flex; align-items: flex-start; justify-content: space-between; gap: .8rem; }
+.modal-heading-copy { min-width: 0; flex: 1; }
+.modal-title { font-size: 1.08rem; margin: .05rem 0 .3rem; }
+.modal-description { margin: .15rem 0 .25rem; font-size: .7rem; }
+.modal-tags-inline { gap: .25rem; padding: 0; }
+.modal-tags-inline .badge-outline { padding: .13rem .35rem; font-size: .6rem; }
+.modal-header-tools { display: flex; flex-direction: column; gap: .45rem; margin-top: .5rem; }
+.modal-header-tools .e2e-stepper { margin: 0; padding: .45rem .7rem; box-shadow: none; }
+.modal-header-tools .e2e-stepper::before { top: 1.55rem; }
+.modal-header-tools .step { gap: .2rem; }
+.modal-header-tools .step-icon-wrapper { width: 2rem; height: 2rem; }
+.modal-header-tools .step-label { font-size: .58rem; }
+.modal-header-tools .step-status-icon { width: .85rem; height: .85rem; }
+.modal-header-tools .material-global-search { margin: 0; }
+.modal-header-tools .material-global-search-field { min-height: 2.25rem; }
+.modal-body { min-height: 0; padding: .85rem 1.15rem 1.1rem; }
+.schedule-status-legend { margin-bottom: .65rem; }
+
+/* Engenharia sem rolagem horizontal quando a largura permite. */
+.engineering-date-table-block .date-table-scroll { overflow-x: hidden; }
+.engineering-schedule-table { width: 100%; min-width: 0; table-layout: fixed; }
+.engineering-schedule-table th:first-child { width: 32%; min-width: 0; }
+.engineering-schedule-table th:nth-child(2),
+.engineering-schedule-table th:nth-child(3),
+.engineering-schedule-table th:nth-child(4) { width: 19%; }
+.engineering-schedule-table th:last-child { width: 11%; min-width: 0; }
+.engineering-schedule-table td, .engineering-schedule-table th { padding: .34rem .28rem; font-size: .62rem; }
+.engineering-deliverable-label { gap: .25rem; }
+.engineering-deliverable-copy { font-size: .61rem; }
+
+/* Manufacturing: duas colunas, com local e estratégia no cabeçalho dos dados. */
+.manufacturing-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem .8rem; }
+.manufacturing-fields .info-row { min-width: 0; }
+
+@media (max-width: 1100px) {
+  .hierarchy-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .transmission-card .transmission-title { font-size: clamp(.62rem, 1vw, .82rem); }
+}
+@media (max-width: 680px) {
+  .hierarchy-cards-grid { grid-template-columns: 1fr; }
+  .transmission-status-kpis { gap: .25rem; padding: .35rem .55rem; }
+  .transmission-kpi { min-width: 3.65rem; height: 2rem; min-height: 2rem; padding: .18rem .36rem; }
+  .transmission-kpi-icon { width: 1.05rem; height: 1.05rem; flex-basis: 1.05rem; }
+  .transmission-kpi-value { font-size: .88rem; }
+  .modal-header { padding: .75rem; }
+  .modal-body { padding: .7rem; }
+  .modal-tags-inline { flex-wrap: wrap; }
+  .manufacturing-fields { grid-template-columns: 1fr; }
+  .engineering-date-table-block .date-table-scroll { overflow-x: auto; }
+  .engineering-schedule-table { min-width: 480px; }
+}
+
+/* Os quatro indicadores ficam na mesma faixa do título, antes do botão fechar. */
+.modal-header-main {
+  display: grid;
+  grid-template-columns: minmax(15rem, 1fr) minmax(24rem, 1.65fr) auto;
+  align-items: center;
+  gap: .75rem;
+}
+.modal-header-main > .e2e-stepper {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: .25rem;
+  min-width: 0;
+  margin: 0;
+  padding: .25rem .45rem;
+  border: 1px solid var(--border);
+  border-radius: .5rem;
+  box-shadow: none;
+}
+.modal-header-main > .e2e-stepper::before { display: none; }
+.modal-header-main > .e2e-stepper .step {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  justify-items: center;
+  gap: .05rem .2rem;
+  min-width: 0;
+  padding: .12rem;
+}
+.modal-header-main > .e2e-stepper .step-icon-wrapper {
+  grid-row: 1 / 3;
+  width: 1.65rem;
+  height: 1.65rem;
+  margin: 0;
+}
+.modal-header-main > .e2e-stepper .step-label {
+  max-width: 100%;
+  font-size: .55rem;
+  line-height: 1.1;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.modal-header-main > .e2e-stepper .step-status-icon { width: .75rem; height: .75rem; }
+.modal-header-tools { margin-top: .45rem; }
+@media (max-width: 1080px) {
+  .modal-header-main { grid-template-columns: minmax(0, 1fr) auto; }
+  .modal-header-main > .e2e-stepper { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (max-width: 640px) {
+  .modal-header-main { grid-template-columns: minmax(0, 1fr) auto; }
+  .modal-header-main > .e2e-stepper { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .modal-header-main > .e2e-stepper .step { grid-template-columns: auto minmax(0, 1fr); }
+  .modal-header-main > .e2e-stepper .step-label { text-align: left; font-size: .62rem; }
+}
+.modal-header-main > .modal-close { grid-column: 3; grid-row: 1; }
+@media (max-width: 1080px) {
+  .modal-header-main > .modal-close { grid-column: 2; grid-row: 1; }
+}
+
+.stage-box.engineering-no-overall-status {
+  border-color: var(--border-mid);
+  background: var(--surface-2);
+  color: var(--text-sub);
+}
+.stage-box.engineering-no-overall-status .stage-status-icon { display: none; }
+
+
+/* Identificação tipográfica de fallback: o arquivo de logotipo oficial não veio no pacote-base. */
+.header-comau-wordmark {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 6.5rem; height: 2.5rem; padding: 0 .35rem;
+  color: #111827; font-family: Arial, sans-serif; font-size: 1.55rem;
+  font-weight: 900; letter-spacing: -.085em; line-height: 1;
+}

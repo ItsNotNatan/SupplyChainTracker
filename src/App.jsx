@@ -14,7 +14,11 @@ const SHEETS_INICIAL = {
   bordomaquina: [],
   comerciais: [],
   prpo: [],
-  sourcingPlans: []
+  sourcingPlans: [],
+  planejamento: [],
+  engenhariaMecanica: [],
+  engenhariaControls: [],
+  comerciaisSap: []
 }
 
 const FILTERS_INICIAIS = {
@@ -47,47 +51,24 @@ export default function App() {
     if (fileQueue.length === 0) return
     setFeedback(`Lendo ${fileQueue.length} arquivo(s). Por favor, aguarde...`)
 
-    const sheets = { ...SHEETS_INICIAL, comerciais: [] }
+    const sheets = {
+      ...SHEETS_INICIAL,
+      comerciais: [],
+      sourcingPlans: [],
+      planejamento: [],
+      engenhariaMecanica: [],
+      engenhariaControls: [],
+      comerciaisSap: []
+    }
 
     for (const file of fileQueue) {
       try {
         const workbook = await readExcel(file)
-        const fileName = file.name.toLowerCase()
-        const fileIsSourcingPlan = fileName.includes('sourcing') && fileName.includes('plan')
-        const hasNamedSourcingTab = workbook.SheetNames.some(name => {
-          const normalized = name.toLowerCase().replace(/[_-]+/g, ' ')
-          return normalized.includes('sourcing plan') || normalized.includes('sourcingplan')
-        })
-        const fallbackSourcingTab = fileIsSourcingPlan && !hasNamedSourcingTab
-          ? workbook.SheetNames.find(name => {
-              const normalized = name.toLowerCase()
-              return !normalized.includes('bkp') && !normalized.includes('backup') && !normalized.includes('copia') && !normalized.includes('cópia')
-            })
-          : null
-
-        workbook.SheetNames.forEach(sheetName => {
-          const lower = sheetName.toLowerCase()
-          if (lower.includes('bkp') || lower.includes('cópia') || lower.includes('copia') || lower.includes('backup')) return
-
-          const data = sheetToDataWithLinks(workbook.Sheets[sheetName])
-          const normalizedTab = lower.replace(/[_-]+/g, ' ')
-
-          if (normalizedTab.includes('sourcing plan') || normalizedTab.includes('sourcingplan') || sheetName === fallbackSourcingTab) {
-            sheets.sourcingPlans.push(data)
-          } else if (lower.includes('follow up') || lower.includes('follow-up') || lower.includes('followup')) {
-            sheets.followUp = sheets.followUp.length === 0 ? data : [...sheets.followUp, ...data]
-          } else if (lower.includes('saturação') || lower.includes('saturacao')) {
-            sheets.saturacao = sheets.saturacao.length === 0 ? data : [...sheets.saturacao, ...data]
-          } else if (lower.includes('bordomaquina') || lower.includes('bordo')) {
-            sheets.bordomaquina = sheets.bordomaquina.length === 0 ? data : [...sheets.bordomaquina, ...data]
-          } else if (lower.includes('comerciai') || lower.includes('poprog')) {
-            sheets.comerciais.push(data)
-          } else if (lower.includes('prpo')) {
-            sheets.prpo = sheets.prpo.length === 0 ? data : [...sheets.prpo, ...data]
-          }
-        })
+        collectWorkbookSheets(workbook, file.name, sheets)
       } catch (error) {
         console.error('Erro ao ler arquivo:', file.name, error)
+        setFeedback(`Não foi possível ler ${file.name}: ${error.message || 'arquivo inválido'}`)
+        return
       }
     }
 
@@ -191,6 +172,112 @@ export default function App() {
       )}
     </>
   )
+}
+
+function normalizeSheetName(value) {
+  return String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function getSheetData(workbook, sheetName) {
+  const sheet = workbook.Sheets?.[sheetName]
+  return sheet ? sheetToDataWithLinks(sheet) : []
+}
+
+function collectWorkbookSheets(workbook, fileName, sheets) {
+  const file = normalizeSheetName(fileName)
+  const names = workbook.SheetNames || []
+  const nameByNormalized = new Map(names.map(name => [normalizeSheetName(name), name]))
+  const findName = (...candidates) => {
+    for (const candidate of candidates) {
+      const normalized = normalizeSheetName(candidate)
+      if (nameByNormalized.has(normalized)) return nameByNormalized.get(normalized)
+    }
+    return null
+  }
+  const append = (target, name) => {
+    if (!name) return
+    const rows = getSheetData(workbook, name)
+    if (rows.length) target.push(rows)
+  }
+  const isBackup = name => /\b(bkp|backup|copia)\b/.test(normalizeSheetName(name))
+
+  // Follow-up Construtivos: somente a aba atual "Follow up" e a aba de saturação.
+  if (file.includes('construtivo')) {
+    append(sheets.followUp, findName('Follow up'))
+    append(sheets.saturacao, findName('Saturação', 'Saturacao'))
+    return
+  }
+
+  // Follow-up Comerciais: utiliza apenas a fotografia mais recente disponível.
+  if (file.includes('comerciais') || file.includes('commercial')) {
+    const dated = names
+      .filter(name => normalizeSheetName(name).startsWith('follow up sap') && !isBackup(name))
+      .map(name => {
+        const match = normalizeSheetName(name).match(/(\d{1,2})\s+(\d{1,2})$/)
+        return { name, stamp: match ? Number(match[2]) * 100 + Number(match[1]) : -1 }
+      })
+      .sort((a, b) => b.stamp - a.stamp)
+    const latest = dated[0]?.name || findName('Follow Up_SAP')
+    if (latest) {
+      sheets.comerciaisSap.push(getSheetData(workbook, latest))
+      sheets.comerciaisSapSheetName = latest
+    }
+    return
+  }
+
+  // Engenharia: as duas abas de planejamento são fontes distintas.
+  if (file.includes('main line') || file.includes('ncp') || nameByNormalized.has('elect.splan') || nameByNormalized.has('mech.splan')) {
+    append(sheets.engenhariaControls, findName('ELECT.SPLAN'))
+    append(sheets.engenhariaMecanica, findName('MECH.SPLAN'))
+    return
+  }
+
+  // PCP Manufacturing: o controle de Bordo-Máquina é a tabela transacional;
+  // a aba de transmissões planejadas complementa os cartões ainda não cadastrados.
+  if (file.includes('pcp manufacturing') || nameByNormalized.has('controle bordomaquina')) {
+    append(sheets.bordomaquina, findName('CONTROLE BORDOMAQUINA'))
+    append(sheets.planejamento, findName('TRANSMISSÕES EM PLANEJAMENTO', 'TRANSMISSOES EM PLANEJAMENTO'))
+    return
+  }
+
+  // Sourcing Plan pode chegar em um arquivo com a aba nomeada de forma
+  // diferente. Se não houver nome reconhecível, usa a primeira aba não-backup.
+  if (file.includes('sourcing plan') || file.includes('sourcingplan')) {
+    const named = names.find(name => {
+      const normalized = normalizeSheetName(name)
+      return !isBackup(name) && (normalized.includes('sourcing plan') || normalized.includes('sourcingplan'))
+    })
+    const fallback = names.find(name => !isBackup(name))
+    append(sheets.sourcingPlans, named || fallback)
+    return
+  }
+
+  // Compatibilidade com outros arquivos: percorre apenas abas relevantes e ignora cópias.
+  names.forEach(sheetName => {
+    const normalized = normalizeSheetName(sheetName)
+    if (isBackup(sheetName)) return
+    if (normalized.includes('sourcing plan') || normalized.includes('sourcingplan')) {
+      append(sheets.sourcingPlans, sheetName)
+    } else if (normalized === 'follow up' || normalized.startsWith('follow up ') || normalized.includes('followup')) {
+      append(sheets.followUp, sheetName)
+    } else if (normalized.includes('saturacao')) {
+      append(sheets.saturacao, sheetName)
+    } else if (normalized.includes('bordomaquina') || normalized.includes('bordo maquina')) {
+      append(sheets.bordomaquina, sheetName)
+    } else if (normalized.includes('transmissoes em planejamento')) {
+      append(sheets.planejamento, sheetName)
+    } else if (normalized.includes('comerciai') || normalized.includes('poprog')) {
+      append(sheets.comerciais, sheetName)
+    } else if (normalized.includes('prpo')) {
+      sheets.prpo = getSheetData(workbook, sheetName)
+    }
+  })
 }
 
 function sheetToDataWithLinks(sheet) {

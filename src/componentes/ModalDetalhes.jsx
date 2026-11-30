@@ -75,27 +75,32 @@ export default function ModalDetalhes({ card, onClose }) {
       <div className="modal-content">
         <div className="modal-header">
           <div className="modal-header-info">
-            <h2 className="modal-title">{card.id}</h2>
-            <div className="modal-tags modal-tags-inline" aria-label="Identificação da transmissão">
-              <span className="badge-outline">Projeto: {card.projeto || 'Não informado'}</span>
-              <span className="badge-outline">Linha: {card.linha || '—'}</span>
-              <span className="badge-outline">Operação: {card.operacao || '—'}</span>
-              <span className="badge-outline"><Hash className="icon-sm" /> Qtd: {card.qtd || 1}</span>
+            <div className="modal-header-main">
+              <div className="modal-heading-copy">
+                <h2 className="modal-title">{card.id}</h2>
+                <div className="modal-tags modal-tags-inline" aria-label="Identificação da transmissão">
+                  <span className="badge-outline">Projeto: {card.projeto || 'Não informado'}</span>
+                  <span className="badge-outline">Linha: {card.linha || '—'}</span>
+                  <span className="badge-outline">Operação: {card.operacao || '—'}</span>
+                  <span className="badge-outline"><Hash className="icon-sm" /> Qtd: {card.qtd || 1}</span>
+                </div>
+                <p className="modal-description"><strong>Descrição:</strong> {card.descricao || 'Não informada'}</p>
+              </div>
+              <ArvoreHierarquia stages={card.stages} activeTab={activeTab} onTabChange={setActiveTab} />
+              <button className="modal-close" onClick={onClose} aria-label="Fechar detalhes">
+                <X className="icon-md" />
+              </button>
             </div>
-            <p className="modal-description"><strong>Descrição:</strong> {card.descricao || 'Não informada'}</p>
+            <div className="modal-header-tools">
+              {(showAll || showCommercial || showConstructive) && (
+                <MaterialGlobalSearch value={materialSearch} onChange={setMaterialSearch} />
+              )}
+            </div>
           </div>
-          <button className="modal-close" onClick={onClose} aria-label="Fechar detalhes">
-            <X className="icon-md" />
-          </button>
         </div>
 
         <div className="modal-body">
-          <ArvoreHierarquia stages={card.stages} activeTab={activeTab} onTabChange={setActiveTab} />
           <StatusLegend />
-
-          {(showAll || showCommercial || showConstructive) && (
-            <MaterialGlobalSearch value={materialSearch} onChange={setMaterialSearch} />
-          )}
 
           <div className="details-grid">
             {showEngineering && (
@@ -151,13 +156,11 @@ export default function ModalDetalhes({ card, onClose }) {
                 <SectionTitle icon={Factory} title="Manufatura" status={card.stages?.Manufatura} />
                 <div className="manufacturing-fields">
                   <InfoRow label="Estratégia" value={card.manufatura?.estrategia || 'Não mapeado'} />
+                  <InfoRow label="Local de montagem" value={card.manufatura?.localMontagem || card.construtivo?.localEnt || 'Não mapeado'} />
                   <InfoRow label="Montagem mecânica" value={card.manufatura?.montagemMecanica || 'Não mapeado'} />
                   <InfoRow label="Medição 3D" value={card.manufatura?.medicao3D || 'Não mapeado'} />
                   <InfoRow label="Bordo-máquina" value={card.manufatura?.bordoMaquina || (card.pcp ? 'Registrado no PCP' : 'Não mapeado')} />
                   <InfoRow label="Inspeção da qualidade" value={card.manufatura?.inspecaoQualidade || card.pcp?.testes || 'Não mapeado'} />
-                  {card.construtivo?.localEnt && card.construtivo.localEnt !== '-' && (
-                    <InfoRow label="Local de montagem" value={card.construtivo.localEnt} />
-                  )}
                 </div>
                 <DateTable
                   title="Entrega do dispositivo"
@@ -203,11 +206,6 @@ function EngineeringSubsection({ title, children }) {
 
 function EngineeringScheduleTable({ deliverables = {}, milestones = [] }) {
   if (!milestones.length) return null
-
-  const hasAnyDate = milestones.some(({ key }) => {
-    const dates = deliverables?.[key]?.datas || {}
-    return dates.planejado || dates.previsto || dates.realizado
-  })
 
   return (
     <div className="date-table-block engineering-date-table-block">
@@ -280,20 +278,16 @@ function EngineeringScheduleTable({ deliverables = {}, milestones = [] }) {
           </tbody>
         </table>
       </div>
-      {!hasAnyDate && (
-        <p className="date-table-note">Datas dos entregáveis ainda não disponíveis na base importada.</p>
-      )}
     </div>
   )
 }
 
 function StatusLegend() {
   const items = [
-    { code: 'delayed', label: 'Vermelho', description: 'Realizado vazio e Previsto > Planejado' },
+    { code: 'delayed', label: 'Não realizado', description: 'Realizado vazio e Previsto > Planejado' },
     { code: 'late-complete', label: 'Verde claro', description: 'Realizado > Planejado' },
     { code: 'complete', label: 'Verde escuro', description: 'Realizado <= Planejado' },
-    { code: 'attention', label: 'Amarelo', description: 'Previsto - 7 dias <= Hoje' },
-    { code: 'unknown', label: 'Cinza', description: 'Demais condições' }
+    { code: 'attention', label: 'Amarelo', description: 'Previsto ≤ Hoje + 7 dias' }
   ]
 
   return (
