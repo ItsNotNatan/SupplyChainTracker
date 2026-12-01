@@ -1,3 +1,4 @@
+
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, Search, X } from 'lucide-react'
 
@@ -10,8 +11,8 @@ function normalizeOption(value) {
 }
 
 /**
- * Filtro com seleção múltipla e pesquisa das opções enquanto o usuário digita.
- * `value` e `onChange` recebem sempre um array de strings.
+ * Filtro com seleção múltipla e pesquisa das opções.
+ * value e onChange recebem sempre um array de strings.
  */
 export default function FiltroMultiplo({
   label,
@@ -38,24 +39,34 @@ export default function FiltroMultiplo({
     for (const option of options) {
       const text = String(option ?? '').trim()
       if (!text) continue
+
       const key = normalizeOption(text)
       if (!key || !unique.has(key)) unique.set(key, text)
     }
 
-    return Array.from(unique.values()).sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }))
+    return Array.from(unique.values()).sort(
+      (a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' })
+    )
   }, [options])
 
   const filteredOptions = useMemo(() => {
     const term = normalizeOption(search)
+
     if (!term) return normalizedOptions
-    return normalizedOptions.filter(option => normalizeOption(option).includes(term))
+
+    return normalizedOptions.filter(option =>
+      normalizeOption(option).includes(term)
+    )
   }, [normalizedOptions, search])
 
   useEffect(() => {
     if (!open) return undefined
 
     const handlePointerDown = event => {
-      if (containerRef.current && !containerRef.current.contains(event.target)) {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target)
+      ) {
         setOpen(false)
         setSearch('')
       }
@@ -79,6 +90,7 @@ export default function FiltroMultiplo({
 
   function toggleOption(option) {
     const exists = selectedValues.includes(option)
+
     const nextValues = exists
       ? selectedValues.filter(item => item !== option)
       : [...selectedValues, option]
@@ -90,12 +102,20 @@ export default function FiltroMultiplo({
     onChange?.([])
   }
 
+  // Agora mostra os nomes selecionados em vez da quantidade.
   const triggerDescription = selectedValues.length === 0
     ? placeholder
-    : `${selectedValues.length} selecionado${selectedValues.length === 1 ? '' : 's'}`
+    : selectedValues.join(', ')
+
+  const menuSelectionDescription = selectedValues.length === 0
+    ? '0 selecionado(s)'
+    : `Selecionados: ${selectedValues.join(', ')}`
 
   return (
-    <div className={`multi-filter ${open ? 'is-open' : ''}`} ref={containerRef}>
+    <div
+      className={`multi-filter ${open ? 'is-open' : ''}`}
+      ref={containerRef}
+    >
       <button
         type="button"
         className="multi-filter-trigger"
@@ -107,15 +127,27 @@ export default function FiltroMultiplo({
       >
         <span className="multi-filter-trigger-copy">
           <strong>{label}</strong>
-          <span>{triggerDescription}</span>
+
+          <span title={triggerDescription}>
+            {triggerDescription}
+          </span>
         </span>
-        <ChevronDown className={`multi-filter-chevron ${open ? 'rotated' : ''}`} size={16} aria-hidden="true" />
+
+        <ChevronDown
+          className={`multi-filter-chevron ${open ? 'rotated' : ''}`}
+          size={16}
+          aria-hidden="true"
+        />
       </button>
 
       {open && (
         <div className="multi-filter-menu">
-          <label className="multi-filter-search" htmlFor={searchInputId}>
+          <label
+            className="multi-filter-search"
+            htmlFor={searchInputId}
+          >
             <Search size={15} aria-hidden="true" />
+
             <input
               id={searchInputId}
               type="search"
@@ -125,6 +157,7 @@ export default function FiltroMultiplo({
               autoComplete="off"
               autoFocus
             />
+
             {search && (
               <button
                 type="button"
@@ -138,35 +171,78 @@ export default function FiltroMultiplo({
           </label>
 
           <div className="multi-filter-menu-actions">
-            <span>{selectedValues.length} selecionado(s)</span>
+            <span
+              className="multi-filter-selected-summary"
+              title={menuSelectionDescription}
+            >
+              {menuSelectionDescription}
+            </span>
+
             {selectedValues.length > 0 && (
-              <button type="button" onClick={clearSelection}>Limpar seleção</button>
+              <button
+                type="button"
+                onClick={clearSelection}
+              >
+                Limpar seleção
+              </button>
             )}
           </div>
 
-          <div className="multi-filter-options" role="group" aria-label={`Opções de ${label}`}>
-            {filteredOptions.length > 0 ? filteredOptions.map(option => {
-              const checked = selectedValues.includes(option)
-              return (
-                <label key={option} className={`multi-filter-option ${checked ? 'selected' : ''}`}>
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggleOption(option)}
-                  />
-                  <span className="multi-filter-checkbox" aria-hidden="true">
-                    {checked && <Check size={12} strokeWidth={3} />}
-                  </span>
-                  <span className="multi-filter-option-label" title={option}>{option}</span>
-                </label>
-              )
-            }) : (
-              <p className="multi-filter-empty">{emptyMessage}</p>
+          <div
+            className="multi-filter-options"
+            role="group"
+            aria-label={`Opções de ${label}`}
+          >
+            {filteredOptions.length > 0 ? (
+              filteredOptions.map(option => {
+                const checked = selectedValues.includes(option)
+
+                return (
+                  <label
+                    key={option}
+                    className={`multi-filter-option ${checked ? 'selected' : ''}`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleOption(option)}
+                    />
+
+                    <span
+                      className="multi-filter-checkbox"
+                      aria-hidden="true"
+                    >
+                      {checked && (
+                        <Check size={12} strokeWidth={3} />
+                      )}
+                    </span>
+
+                    <span
+                      className="multi-filter-option-label"
+                      title={option}
+                    >
+                      {option}
+                    </span>
+                  </label>
+                )
+              })
+            ) : (
+              <p className="multi-filter-empty">
+                {emptyMessage}
+              </p>
             )}
           </div>
 
           <div className="multi-filter-menu-footer">
-            <button type="button" onClick={() => { setOpen(false); setSearch('') }}>Concluir</button>
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false)
+                setSearch('')
+              }}
+            >
+              Concluir
+            </button>
           </div>
         </div>
       )}

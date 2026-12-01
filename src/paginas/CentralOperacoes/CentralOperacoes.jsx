@@ -1,8 +1,9 @@
+
 import React from 'react'
 import { Eye, Settings, ArrowRight } from 'lucide-react'
 import './CentralOperacoes.css'
 
-export default function CentralOperacoes({ onOpenSupplyChain, onOpenDatabase, hasLoadedData = false }) {
+export default function CentralOperacoes({ onOpenSupplyChain, onOpenDatabase }) {
   return (
     <div className="sct-home-hub-container">
       <div className="sct-wave-container" aria-hidden="true">
@@ -40,13 +41,12 @@ export default function CentralOperacoes({ onOpenSupplyChain, onOpenDatabase, ha
             type="button"
             className="sct-hub-card sct-hub-card--blue"
             onClick={onOpenSupplyChain}
-            aria-label={hasLoadedData ? 'Acessar Painel de Monitoramento e continuar acompanhando os dados carregados' : 'Acessar Painel de Monitoramento'}
+            aria-label="Acessar Painel de Monitoramento"
           >
             <div className="sct-hub-card-topline">
               <div className="sct-hub-card-icon">
                 <Eye size={36} strokeWidth={1.8} />
               </div>
-              {hasLoadedData && <span className="sct-hub-card-status">Base carregada nesta sessão</span>}
             </div>
 
             <h2>Painel de Monitoramento</h2>
@@ -77,7 +77,6 @@ export default function CentralOperacoes({ onOpenSupplyChain, onOpenDatabase, ha
               <div className="sct-hub-card-icon">
                 <Settings size={36} strokeWidth={1.8} />
               </div>
-              <span className="sct-hub-card-status sct-hub-card-status--planned">Em desenvolvimento</span>
             </div>
 
             <h2>Área do Administrador</h2>

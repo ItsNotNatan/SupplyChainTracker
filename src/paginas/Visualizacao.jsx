@@ -1,5 +1,21 @@
+
 import { useMemo, useState, useEffect } from 'react'
-import { Filter, FilterX, SearchX, ChevronDown, Search, Building2, GitBranch, Cog, Folder, AlertCircle, Calendar, Check, CheckCheck } from 'lucide-react'
+import {
+  Filter,
+  FilterX,
+  SearchX,
+  ChevronDown,
+  Search,
+  Building2,
+  GitBranch,
+  Cog,
+  Folder,
+  AlertCircle,
+  Calendar,
+  Check,
+  CheckCheck
+} from 'lucide-react'
+
 import CardTransmissao from '../componentes/CardTransmissao.jsx'
 import FiltroMultiplo from '../componentes/FiltroMultiplo.jsx'
 import ModalDetalhes from '../componentes/ModalDetalhes.jsx'
@@ -17,12 +33,24 @@ function normalizeSearch(value) {
 
 function flattenSearchValues(value) {
   if (value === null || value === undefined || value === '') return []
+
   if (value instanceof Date) {
     if (Number.isNaN(value.getTime())) return []
-    return [value.toLocaleDateString('pt-BR'), value.toISOString().slice(0, 10)]
+
+    return [
+      value.toLocaleDateString('pt-BR'),
+      value.toISOString().slice(0, 10)
+    ]
   }
-  if (Array.isArray(value)) return value.flatMap(flattenSearchValues)
-  if (typeof value === 'object') return Object.values(value).flatMap(flattenSearchValues)
+
+  if (Array.isArray(value)) {
+    return value.flatMap(flattenSearchValues)
+  }
+
+  if (typeof value === 'object') {
+    return Object.values(value).flatMap(flattenSearchValues)
+  }
+
   return [String(value)]
 }
 
@@ -31,6 +59,7 @@ function getSearchText(card) {
     ...(card.materiais?.comerciais ?? []),
     ...(card.materiais?.construtivos ?? [])
   ]
+
   const materialValues = materials.flatMap(item => [
     item.qtd,
     item.descricao,
@@ -65,46 +94,103 @@ function getSearchText(card) {
 }
 
 function toSelectionArray(value) {
-  if (Array.isArray(value)) return value.map(normalizeSearch)
+  if (Array.isArray(value)) {
+    return value.map(normalizeSearch)
+  }
+
   return value ? [normalizeSearch(value)] : []
 }
 
 function compareLabels(a, b) {
-  return a.localeCompare(b, 'pt-BR', { numeric: true, sensitivity: 'base' })
+  return a.localeCompare('' + b, 'pt-BR', {
+    numeric: true,
+    sensitivity: 'base'
+  })
 }
 
 /**
- * Organiza as transmissões em uma hierarquia Projeto > Linha > Operação.
- * A chave normalizada evita grupos duplicados apenas por diferença de caixa/acentos.
+ * Organiza as transmissões em uma hierarquia
+ * Projeto > Linha > Operação.
+ *
+ * A chave normalizada evita grupos duplicados
+ * apenas por diferença de caixa ou acentos.
  */
 function groupByProjectLineOperation(cards) {
   const projects = new Map()
 
   cards.forEach(card => {
-    const projectLabel = String(card.projeto || 'Projeto não informado').trim()
-    const lineLabel = String(card.linha || 'Linha não informada').trim()
-    const operationLabel = String(card.operacao || 'Operação não informada').trim()
-    const projectKey = normalizeSearch(projectLabel) || '__projeto_sem_nome__'
-    const lineKey = normalizeSearch(lineLabel) || '__linha_sem_nome__'
-    const operationKey = normalizeSearch(operationLabel) || '__operacao_sem_nome__'
+    const projectLabel = String(
+      card.projeto || 'Projeto não informado'
+    ).trim()
 
-    if (!projects.has(projectKey)) projects.set(projectKey, { key: projectKey, label: projectLabel, lines: new Map(), count: 0 })
+    const lineLabel = String(
+      card.linha || 'Linha não informada'
+    ).trim()
+
+    const operationLabel = String(
+      card.operacao || 'Operação não informada'
+    ).trim()
+
+    const projectKey =
+      normalizeSearch(projectLabel) || '__projeto_sem_nome__'
+
+    const lineKey =
+      normalizeSearch(lineLabel) || '__linha_sem_nome__'
+
+    const operationKey =
+      normalizeSearch(operationLabel) || '__operacao_sem_nome__'
+
+    if (!projects.has(projectKey)) {
+      projects.set(projectKey, {
+        key: projectKey,
+        label: projectLabel,
+        lines: new Map(),
+        count: 0
+      })
+    }
+
     const project = projects.get(projectKey)
+
     project.count += 1
-    if (!project.lines.has(lineKey)) project.lines.set(lineKey, { key: lineKey, label: lineLabel, operations: new Map(), count: 0 })
+
+    if (!project.lines.has(lineKey)) {
+      project.lines.set(lineKey, {
+        key: lineKey,
+        label: lineLabel,
+        operations: new Map(),
+        count: 0
+      })
+    }
+
     const line = project.lines.get(lineKey)
+
     line.count += 1
-    if (!line.operations.has(operationKey)) line.operations.set(operationKey, { key: operationKey, label: operationLabel, cards: [] })
+
+    if (!line.operations.has(operationKey)) {
+      line.operations.set(operationKey, {
+        key: operationKey,
+        label: operationLabel,
+        cards: []
+      })
+    }
+
     line.operations.get(operationKey).cards.push(card)
   })
 
-  return Array.from(projects.values()).sort((a, b) => compareLabels(a.label, b.label)).map(project => ({
-    ...project,
-    lines: Array.from(project.lines.values()).sort((a, b) => compareLabels(a.label, b.label)).map(line => ({
-      ...line,
-      operations: Array.from(line.operations.values()).sort((a, b) => compareLabels(a.label, b.label))
+  return Array.from(projects.values())
+    .sort((a, b) => compareLabels(a.label, b.label))
+    .map(project => ({
+      ...project,
+
+      lines: Array.from(project.lines.values())
+        .sort((a, b) => compareLabels(a.label, b.label))
+        .map(line => ({
+          ...line,
+
+          operations: Array.from(line.operations.values())
+            .sort((a, b) => compareLabels(a.label, b.label))
+        }))
     }))
-  }))
 }
 
 export default function Visualizacao({
@@ -120,37 +206,106 @@ export default function Visualizacao({
 }) {
   const [page, setPage] = useState(1)
   const [statusFilter, setStatusFilter] = useState('all')
-  const [collapsedGroups, setCollapsedGroups] = useState(() => new Set())
+  const [collapsedGroups, setCollapsedGroups] = useState(
+    () => new Set()
+  )
+
+  // =========================================================
+  // FILTROS PRINCIPAIS
+  // =========================================================
 
   const filteredByCriteria = useMemo(() => {
     const keyword = normalizeSearch(filters.palavraChave)
+
     const selectedProjects = toSelectionArray(filters.projeto)
     const selectedLines = toSelectionArray(filters.linha)
     const selectedOperations = toSelectionArray(filters.operacao)
+
     return processedData.filter(card => {
-      const keywordMatch = !keyword || getSearchText(card).includes(keyword)
-      const projectMatch = selectedProjects.length === 0 || selectedProjects.includes(normalizeSearch(card.projeto))
-      const lineMatch = selectedLines.length === 0 || selectedLines.includes(normalizeSearch(card.linha))
-      const operationMatch = selectedOperations.length === 0 || selectedOperations.includes(normalizeSearch(card.operacao))
-      return keywordMatch && projectMatch && lineMatch && operationMatch
+      const keywordMatch =
+        !keyword || getSearchText(card).includes(keyword)
+
+      const projectMatch =
+        selectedProjects.length === 0 ||
+        selectedProjects.includes(normalizeSearch(card.projeto))
+
+      const lineMatch =
+        selectedLines.length === 0 ||
+        selectedLines.includes(normalizeSearch(card.linha))
+
+      const operationMatch =
+        selectedOperations.length === 0 ||
+        selectedOperations.includes(normalizeSearch(card.operacao))
+
+      return (
+        keywordMatch &&
+        projectMatch &&
+        lineMatch &&
+        operationMatch
+      )
     })
   }, [processedData, filters])
 
-  // Opções dos filtros são recalculadas usando os demais filtros e a palavra-chave.
-  // Isso mantém os três seletores interdependentes sem esconder seleções existentes.
+  // =========================================================
+  // FILTROS INTERDEPENDENTES
+  // =========================================================
+
   const availableFilterOptions = useMemo(() => {
     const keyword = normalizeSearch(filters.palavraChave)
+
     const byOtherFilters = field => processedData.filter(card => {
-      if (keyword && !getSearchText(card).includes(keyword)) return false
-      if (field !== 'projeto' && filters.projeto.length && !toSelectionArray(filters.projeto).includes(normalizeSearch(card.projeto))) return false
-      if (field !== 'linha' && filters.linha.length && !toSelectionArray(filters.linha).includes(normalizeSearch(card.linha))) return false
-      if (field !== 'operacao' && filters.operacao.length && !toSelectionArray(filters.operacao).includes(normalizeSearch(card.operacao))) return false
+      if (
+        keyword &&
+        !getSearchText(card).includes(keyword)
+      ) {
+        return false
+      }
+
+      if (
+        field !== 'projeto' &&
+        filters.projeto.length &&
+        !toSelectionArray(filters.projeto).includes(
+          normalizeSearch(card.projeto)
+        )
+      ) {
+        return false
+      }
+
+      if (
+        field !== 'linha' &&
+        filters.linha.length &&
+        !toSelectionArray(filters.linha).includes(
+          normalizeSearch(card.linha)
+        )
+      ) {
+        return false
+      }
+
+      if (
+        field !== 'operacao' &&
+        filters.operacao.length &&
+        !toSelectionArray(filters.operacao).includes(
+          normalizeSearch(card.operacao)
+        )
+      ) {
+        return false
+      }
+
       return true
     })
+
     const distinct = (cards, field) => {
-      const values = cards.map(card => card[field]).filter(value => value && value !== 'N/A')
-      return Array.from(new Map(values.map(value => [normalizeSearch(value), value])).values()).sort(compareLabels)
+      const values = cards
+        .map(card => card[field])
+        .filter(value => value && value !== 'N/A')
+
+      return Array.from(
+        new Map(
+          values.map(value => [normalizeSearch(value), value])
+        ).values()
+      ).sort(compareLabels)
     }
+
     return {
       projeto: distinct(byOtherFilters('projeto'), 'projeto'),
       linha: distinct(byOtherFilters('linha'), 'linha'),
@@ -158,23 +313,38 @@ export default function Visualizacao({
     }
   }, [processedData, filters])
 
-  // Ao alterar projeto/linha/palavra-chave, remove seleções que deixaram de
-  // existir no conjunto compatível, em vez de manter opções inválidas ocultas.
+  // Remove seleções que deixaram de existir
+  // no conjunto compatível com os outros filtros.
   useEffect(() => {
     ;['projeto', 'linha', 'operacao'].forEach(field => {
-      const available = new Set(availableFilterOptions[field].map(normalizeSearch))
-      const current = Array.isArray(filters[field]) ? filters[field] : []
-      const next = current.filter(value => available.has(normalizeSearch(value)))
-      if (next.length !== current.length) onFilterChange(field, next)
+      const available = new Set(
+        availableFilterOptions[field].map(normalizeSearch)
+      )
+
+      const current = Array.isArray(filters[field])
+        ? filters[field]
+        : []
+
+      const next = current.filter(value =>
+        available.has(normalizeSearch(value))
+      )
+
+      if (next.length !== current.length) {
+        onFilterChange(field, next)
+      }
     })
   }, [availableFilterOptions, filters, onFilterChange])
 
-  // Classifica cada transmissão uma única vez e utiliza o mesmo resultado
-  // tanto para os indicadores quanto para o filtro acionado pelos cards.
-  const classifiedCards = useMemo(() => filteredByCriteria.map(card => ({
-    card,
-    status: getTransmissionScheduleStatus(card)
-  })), [filteredByCriteria])
+  // =========================================================
+  // CLASSIFICAÇÃO DOS STATUS
+  // =========================================================
+
+  const classifiedCards = useMemo(() => {
+    return filteredByCriteria.map(card => ({
+      card,
+      status: getTransmissionScheduleStatus(card)
+    }))
+  }, [filteredByCriteria])
 
   const statusCounts = useMemo(() => {
     const counts = {
@@ -186,7 +356,9 @@ export default function Visualizacao({
     }
 
     classifiedCards.forEach(({ status }) => {
-      if (Object.prototype.hasOwnProperty.call(counts, status.code)) {
+      if (
+        Object.prototype.hasOwnProperty.call(counts, status.code)
+      ) {
         counts[status.code] += 1
       }
     })
@@ -195,32 +367,81 @@ export default function Visualizacao({
   }, [filteredByCriteria.length, classifiedCards])
 
   const filtered = useMemo(() => {
-    if (statusFilter === 'all') return filteredByCriteria
+    if (statusFilter === 'all') {
+      return filteredByCriteria
+    }
+
     return classifiedCards
       .filter(({ status }) => status.code === statusFilter)
       .map(({ card }) => card)
   }, [filteredByCriteria, classifiedCards, statusFilter])
 
   const statusCards = [
-    { key: 'all', label: 'Total', tone: 'total', Icon: Folder, description: 'Todas as transmissões dos filtros atuais' },
-    { key: 'delayed', label: 'Em atraso', tone: 'delayed', Icon: AlertCircle, description: 'Pelo menos um marco vermelho' },
-    { key: 'attention', label: 'Prox. 7 dias', tone: 'attention', Icon: Calendar, description: 'Previsto dentro dos próximos sete dias' },
-    { key: 'late-complete', label: 'Concluído em atraso', tone: 'late-complete', Icon: Check, description: 'Marcos conhecidos concluídos após o planejado' },
-    { key: 'complete', label: 'Concluído no prazo', tone: 'complete', Icon: CheckCheck, description: 'Marcos conhecidos concluídos no prazo' }
+    {
+      key: 'all',
+      label: 'Total',
+      tone: 'total',
+      Icon: Folder,
+      description: 'Todas as transmissões dos filtros atuais'
+    },
+    {
+      key: 'delayed',
+      label: 'Em atraso',
+      tone: 'delayed',
+      Icon: AlertCircle,
+      description: 'Pelo menos um marco vermelho'
+    },
+    {
+      key: 'attention',
+      label: 'Prox. 7 dias',
+      tone: 'attention',
+      Icon: Calendar,
+      description: 'Previsto dentro dos próximos sete dias'
+    },
+    {
+      key: 'late-complete',
+      label: 'Concluído em atraso',
+      tone: 'late-complete',
+      Icon: Check,
+      description: 'Marcos conhecidos concluídos após o planejado'
+    },
+    {
+      key: 'complete',
+      label: 'Concluído no prazo',
+      tone: 'complete',
+      Icon: CheckCheck,
+      description: 'Marcos conhecidos concluídos no prazo'
+    }
   ]
 
-  const toggleGroup = key => setCollapsedGroups(previous => {
-    const next = new Set(previous)
-    if (next.has(key)) next.delete(key)
-    else next.add(key)
-    return next
-  })
+  // =========================================================
+  // CONTROLES DA HIERARQUIA
+  // =========================================================
+
+  const toggleGroup = key => {
+    setCollapsedGroups(previous => {
+      const next = new Set(previous)
+
+      if (next.has(key)) {
+        next.delete(key)
+      } else {
+        next.add(key)
+      }
+
+      return next
+    })
+  }
+
+  // =========================================================
+  // LIMPEZA DOS FILTROS
+  // =========================================================
 
   const clearAllFilters = () => {
     onFilterChange('palavraChave', '')
     onFilterChange('projeto', [])
     onFilterChange('linha', [])
     onFilterChange('operacao', [])
+
     setStatusFilter('all')
   }
 
@@ -232,31 +453,56 @@ export default function Visualizacao({
     }
   }
 
-  useEffect(() => { setPage(1) }, [filtered])
+  // =========================================================
+  // PAGINAÇÃO
+  // =========================================================
 
-  const visible = useMemo(() => filtered.slice(0, page * PAGE_SIZE), [filtered, page])
-  const hierarchy = useMemo(() => groupByProjectLineOperation(visible), [visible])
+  useEffect(() => {
+    setPage(1)
+  }, [filtered])
+
+  const visible = useMemo(() => {
+    return filtered.slice(0, page * PAGE_SIZE)
+  }, [filtered, page])
+
+  const hierarchy = useMemo(() => {
+    return groupByProjectLineOperation(visible)
+  }, [visible])
+
   const hasMore = filtered.length > visible.length
   const remaining = filtered.length - visible.length
+
+  // =========================================================
+  // RENDERIZAÇÃO
+  // =========================================================
 
   return (
     <>
       <div className="dashboard-workspace">
+
+        {/* FILTROS */}
         <div className="filters-bar">
+
           <div className="filter-label">
-            <Filter className="icon-sm" /> Filtros
+            <Filter className="icon-sm" />
+            Filtros
           </div>
+
           <div className="keyword-filter">
             <Search className="filter-search-icon icon-sm" />
+
             <input
               type="text"
               placeholder="Procurar por palavra chave"
               aria-label="Procurar por palavra chave"
               className="filter-input"
               value={filters.palavraChave}
-              onChange={event => onFilterChange('palavraChave', event.target.value)}
+              onChange={event =>
+                onFilterChange('palavraChave', event.target.value)
+              }
             />
           </div>
+
           <FiltroMultiplo
             label="Projeto"
             placeholder="Todos os projetos"
@@ -264,6 +510,7 @@ export default function Visualizacao({
             value={filters.projeto}
             onChange={value => onFilterChange('projeto', value)}
           />
+
           <FiltroMultiplo
             label="Linha"
             placeholder="Todas as linhas"
@@ -271,6 +518,7 @@ export default function Visualizacao({
             value={filters.linha}
             onChange={value => onFilterChange('linha', value)}
           />
+
           <FiltroMultiplo
             label="Operação"
             placeholder="Todas as operações"
@@ -278,112 +526,298 @@ export default function Visualizacao({
             value={filters.operacao}
             onChange={value => onFilterChange('operacao', value)}
           />
-          <button type="button" className="filter-clear-button" onClick={clearAllFilters} title="Limpar todos os filtros" aria-label="Limpar todos os filtros">
+
+          <button
+            type="button"
+            className="filter-clear-button"
+            onClick={clearAllFilters}
+            title="Limpar todos os filtros"
+            aria-label="Limpar todos os filtros"
+          >
             <FilterX size={17} />
           </button>
+
         </div>
 
-        <div className="transmission-status-kpis" aria-label="Resumo de transmissões por status">
-          {statusCards.map(({ key, label, tone, Icon, description }) => (
+        {/* INDICADORES DE STATUS */}
+        <div
+          className="transmission-status-kpis"
+          aria-label="Resumo de transmissões por status"
+        >
+          {statusCards.map(({
+            key,
+            label,
+            tone,
+            Icon,
+            description
+          }) => (
             <button
               type="button"
               key={key}
-              className={`transmission-kpi transmission-kpi--${tone}${statusFilter === key ? ' is-selected' : ''}`}
+              className={`transmission-kpi transmission-kpi--${tone}${
+                statusFilter === key ? ' is-selected' : ''
+              }`}
               onClick={() => handleStatusFilter(key)}
               aria-pressed={statusFilter === key}
               title={`${description}. Clique para filtrar as transmissões.`}
             >
-              <span className="transmission-kpi-icon" aria-hidden="true"><Icon size={18} strokeWidth={2.1} /></span>
-              <strong className="transmission-kpi-value">{statusCounts[key]}</strong>
-              <span className="sr-only">{label}</span>
+              <span
+                className="transmission-kpi-icon"
+                aria-hidden="true"
+              >
+                <Icon size={18} strokeWidth={2.1} />
+              </span>
+
+              <strong className="transmission-kpi-value">
+                {statusCounts[key]}
+              </strong>
+
+              <span className="sr-only">
+                {label}
+              </span>
             </button>
           ))}
         </div>
 
-
+        {/* CARTÕES E HIERARQUIA */}
         <div className="cards-wrapper">
+
           {filtered.length === 0 ? (
             <div className="empty-state">
               <SearchX className="icon-xl" />
-              <p style={{ fontWeight: 600 }}>Nenhuma transmissão encontrada.</p>
-              <p style={{ fontSize: '.8rem' }}>Altere ou limpe um dos filtros para ver outros resultados.</p>
+
+              <p style={{ fontWeight: 600 }}>
+                Nenhuma transmissão encontrada.
+              </p>
+
+              <p style={{ fontSize: '.8rem' }}>
+                Altere ou limpe um dos filtros para ver outros resultados.
+              </p>
             </div>
           ) : (
             <>
               <div className="transmission-hierarchy">
+
                 {hierarchy.map(project => (
-                  <section className="hierarchy-project" key={project.key}>
+                  <section
+                    className="hierarchy-project"
+                    key={project.key}
+                  >
+
+                    {/* PROJETO */}
                     <header className="hierarchy-project-header">
-                      <button type="button" className="hierarchy-toggle hierarchy-project-toggle" onClick={() => toggleGroup(`p:${project.key}`)} aria-expanded={!collapsedGroups.has(`p:${project.key}`)} title={collapsedGroups.has(`p:${project.key}`) ? 'Expandir projeto' : 'Recolher projeto'}>
-                        <ChevronDown className={collapsedGroups.has(`p:${project.key}`) ? 'is-collapsed' : ''} size={17} />
-                        <Building2 className="hierarchy-heading-icon" aria-hidden="true" />
+
+                      <button
+                        type="button"
+                        className="hierarchy-toggle hierarchy-project-toggle"
+                        onClick={() => toggleGroup(`p:${project.key}`)}
+                        aria-expanded={!collapsedGroups.has(`p:${project.key}`)}
+                        title={
+                          collapsedGroups.has(`p:${project.key}`)
+                            ? 'Expandir projeto'
+                            : 'Recolher projeto'
+                        }
+                      >
+                        <ChevronDown
+                          className={
+                            collapsedGroups.has(`p:${project.key}`)
+                              ? 'is-collapsed'
+                              : ''
+                          }
+                          size={17}
+                        />
+
+                        <Building2
+                          className="hierarchy-heading-icon"
+                          aria-hidden="true"
+                        />
+
                         <h2>{project.label}</h2>
                       </button>
-                      <span className="hierarchy-item-count">{project.count}</span>
+
+                      <span className="hierarchy-item-count">
+                        {project.count}
+                      </span>
+
                     </header>
+
                     {!collapsedGroups.has(`p:${project.key}`) && (
                       <div className="hierarchy-lines">
+
                         {project.lines.map(line => {
-                          const lineGroupKey = `l:${project.key}:${line.key}`
+                          const lineGroupKey =
+                            `l:${project.key}:${line.key}`
+
                           return (
-                            <section className="hierarchy-line" key={`${project.key}-${line.key}`}>
+                            <section
+                              className="hierarchy-line"
+                              key={`${project.key}-${line.key}`}
+                            >
+
+                              {/* LINHA */}
                               <header className="hierarchy-line-header">
-                                <button type="button" className="hierarchy-toggle hierarchy-line-toggle" onClick={() => toggleGroup(lineGroupKey)} aria-expanded={!collapsedGroups.has(lineGroupKey)} title={collapsedGroups.has(lineGroupKey) ? 'Expandir linha' : 'Recolher linha'}>
-                                  <ChevronDown className={collapsedGroups.has(lineGroupKey) ? 'is-collapsed' : ''} size={15} />
-                                  <GitBranch className="hierarchy-line-icon" aria-hidden="true" />
+
+                                <button
+                                  type="button"
+                                  className="hierarchy-toggle hierarchy-line-toggle"
+                                  onClick={() => toggleGroup(lineGroupKey)}
+                                  aria-expanded={!collapsedGroups.has(lineGroupKey)}
+                                  title={
+                                    collapsedGroups.has(lineGroupKey)
+                                      ? 'Expandir linha'
+                                      : 'Recolher linha'
+                                  }
+                                >
+                                  <ChevronDown
+                                    className={
+                                      collapsedGroups.has(lineGroupKey)
+                                        ? 'is-collapsed'
+                                        : ''
+                                    }
+                                    size={15}
+                                  />
+
+                                  <GitBranch
+                                    className="hierarchy-line-icon"
+                                    aria-hidden="true"
+                                  />
+
                                   <h3>{line.label}</h3>
                                 </button>
-                                <span className="hierarchy-item-count">{line.count}</span>
+
+                                <span className="hierarchy-item-count">
+                                  {line.count}
+                                </span>
+
                               </header>
+
                               {!collapsedGroups.has(lineGroupKey) && (
                                 <div className="hierarchy-operations">
+
                                   {line.operations.map(operation => {
-                                    const operationGroupKey = `o:${project.key}:${line.key}:${operation.key}`
+                                    const operationGroupKey =
+                                      `o:${project.key}:${line.key}:${operation.key}`
+
                                     return (
-                                      <section className="hierarchy-operation" key={`${project.key}-${line.key}-${operation.key}`}>
+                                      <section
+                                        className="hierarchy-operation"
+                                        key={`${project.key}-${line.key}-${operation.key}`}
+                                      >
+
+                                        {/* OPERAÇÃO */}
                                         <header className="hierarchy-operation-header">
-                                          <button type="button" className="hierarchy-toggle hierarchy-operation-toggle" onClick={() => toggleGroup(operationGroupKey)} aria-expanded={!collapsedGroups.has(operationGroupKey)} title={collapsedGroups.has(operationGroupKey) ? 'Expandir operação' : 'Recolher operação'}>
-                                            <ChevronDown className={collapsedGroups.has(operationGroupKey) ? 'is-collapsed' : ''} size={14} />
-                                            <Cog size={16} aria-hidden="true" />
+
+                                          <button
+                                            type="button"
+                                            className="hierarchy-toggle hierarchy-operation-toggle"
+                                            onClick={() => toggleGroup(operationGroupKey)}
+                                            aria-expanded={!collapsedGroups.has(operationGroupKey)}
+                                            title={
+                                              collapsedGroups.has(operationGroupKey)
+                                                ? 'Expandir operação'
+                                                : 'Recolher operação'
+                                            }
+                                          >
+                                            <ChevronDown
+                                              className={
+                                                collapsedGroups.has(operationGroupKey)
+                                                  ? 'is-collapsed'
+                                                  : ''
+                                              }
+                                              size={14}
+                                            />
+
+                                            <Cog
+                                              size={16}
+                                              aria-hidden="true"
+                                            />
+
                                             <h4>{operation.label}</h4>
                                           </button>
-                                          <span className="hierarchy-item-count">{operation.cards.length}</span>
+
+                                          <span className="hierarchy-item-count">
+                                            {operation.cards.length}
+                                          </span>
+
                                         </header>
+
                                         {!collapsedGroups.has(operationGroupKey) && (
                                           <div className="cards-grid hierarchy-cards-grid">
+
                                             {operation.cards.map((card, index) => (
-                                              <CardTransmissao key={card.uid || `${card.id}-${index}`} card={card} onSelect={onSelectCard} index={index} />
+                                              <CardTransmissao
+                                                key={card.uid || `${card.id}-${index}`}
+                                                card={card}
+
+                                                // Abre somente a etapa clicada.
+                                                // Não abre a visão geral do cartão.
+                                                onSelect={(selected, initialTab) =>
+                                                  onSelectCard({
+                                                    card: selected,
+                                                    initialTab
+                                                  })
+                                                }
+
+                                                index={index}
+                                              />
                                             ))}
+
                                           </div>
                                         )}
+
                                       </section>
                                     )
                                   })}
+
                                 </div>
                               )}
+
                             </section>
                           )
                         })}
+
                       </div>
                     )}
+
                   </section>
                 ))}
+
               </div>
 
+              {/* CARREGAR MAIS */}
               {hasMore && (
                 <div className="load-more-bar">
-                  <span className="load-more-count">Exibindo {visible.length} de {filtered.length} transmissões</span>
-                  <button className="btn-load-more" onClick={() => setPage(current => current + 1)}>
-                    <ChevronDown className="icon-sm" /> Carregar mais {Math.min(PAGE_SIZE, remaining)}
+
+                  <span className="load-more-count">
+                    Exibindo {visible.length} de {filtered.length} transmissões
+                  </span>
+
+                  <button
+                    className="btn-load-more"
+                    onClick={() => setPage(current => current + 1)}
+                  >
+                    <ChevronDown className="icon-sm" />
+                    Carregar mais {Math.min(PAGE_SIZE, remaining)}
                   </button>
+
                 </div>
               )}
+
             </>
           )}
+
         </div>
       </div>
 
-      {selectedCard && <ModalDetalhes card={selectedCard} onClose={onCloseModal} />}
+      {/* MODAL: ABRE DIRETAMENTE NA ETAPA SELECIONADA */}
+      {selectedCard && (
+        <ModalDetalhes
+          card={selectedCard.card}
+          initialTab={selectedCard.initialTab}
+          onClose={onCloseModal}
+        />
+      )}
+
     </>
   )
 }

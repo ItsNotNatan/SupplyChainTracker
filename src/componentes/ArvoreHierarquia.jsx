@@ -1,3 +1,4 @@
+
 import { PenTool, Package, Settings, Factory } from 'lucide-react'
 import { getTheme } from '../utils/formatadores.js'
 
@@ -8,30 +9,42 @@ const STAGES = [
   { key: 'Manufatura', label: 'Manufatura', Icon: Factory }
 ]
 
-export default function ArvoreHierarquia({ stages = {}, activeTab, onTabChange }) {
+export default function ArvoreHierarquia({
+  stages = {},
+  activeTab,
+  onTabChange
+}) {
   return (
     <div className="e2e-stepper" aria-label="Etapas do acompanhamento">
       {STAGES.map(({ key, label, Icon }) => {
+        const isEngineering = key === 'Engenharia'
         const theme = getTheme(stages[key])
-        const StatusIcon = theme.Icon
         const active = activeTab === key
-        const showStatus = key !== 'Engenharia'
+
         return (
           <button
             key={key}
             type="button"
-            className={`step ${showStatus ? theme.c : 'engineering-no-overall-status'} ${active ? 'active' : ''}`}
-            onClick={() => onTabChange(active ? 'All' : key)}
-            title={`${label}${showStatus ? `: ${theme.t}` : ''}. Clique para filtrar esta classe.`}
+            className={`step ${
+              isEngineering
+                ? 'engineering-no-overall-status'
+                : theme.c
+            } ${active ? 'active' : ''}`}
+            onClick={() => onTabChange(key)}
+            title={
+              isEngineering
+                ? 'Engenharia: status individual por entregável'
+                : `${label}: ${theme.t}`
+            }
             aria-pressed={active}
           >
-            <span className="step-icon-wrapper"><Icon className="icon-md" /></span>
-            <span className="step-label">{label}</span>
-            {showStatus && (
-              <span className="step-status-icon" aria-label={`Status: ${theme.t}`}>
-                <StatusIcon className="icon-sm" />
-              </span>
-            )}
+            <span className="step-icon-wrapper">
+              <Icon size={18} strokeWidth={2} />
+            </span>
+
+            <span className="step-label">
+              {label}
+            </span>
           </button>
         )
       })}

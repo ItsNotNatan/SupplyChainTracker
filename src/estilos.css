@@ -2786,13 +2786,7 @@ body {
 .cards-result-count { display: none !important; }
 
 /* Hierarquia sem rótulos redundantes nem linhas divisórias pesadas. */
-.hierarchy-project { padding: .65rem 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
-.hierarchy-project-header { padding: .15rem .25rem .35rem; border: 0; }
-.hierarchy-lines { gap: .3rem; padding: .25rem 0 0 .75rem; }
-.hierarchy-line { padding-left: .5rem; border: 0; }
 .hierarchy-line-header, .hierarchy-operation-header { margin-bottom: .35rem; }
-.hierarchy-operations { gap: .45rem; padding-left: .3rem; }
-.hierarchy-operation { padding: .3rem 0 .5rem; border: 0; border-radius: 0; background: transparent; }
 .hierarchy-toggle { display: inline-flex; align-items: center; gap: .38rem; min-width: 0; padding: .2rem .25rem; border: 0; background: transparent; color: var(--text-main); cursor: pointer; text-align: left; }
 .hierarchy-toggle:hover { color: var(--cyan-mid); }
 .hierarchy-toggle h2, .hierarchy-toggle h3, .hierarchy-toggle h4 { min-width: 0; margin: 0; font-weight: 750; overflow-wrap: anywhere; }
@@ -2949,4 +2943,143 @@ body {
   min-width: 6.5rem; height: 2.5rem; padding: 0 .35rem;
   color: #111827; font-family: Arial, sans-serif; font-size: 1.55rem;
   font-weight: 900; letter-spacing: -.085em; line-height: 1;
+}
+
+
+/* Somente as etapas dentro do cartão são clicáveis. */
+.transmission-card {
+  cursor: default;
+}
+
+.stage-box-button {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.stage-box-button:focus-visible {
+  outline: 2px solid var(--cyan-mid);
+  outline-offset: 2px;
+  position: relative;
+  z-index: 1;
+}
+
+
+/* =========================================================
+   CABEÇALHO DAS ETAPAS — ÍCONE + TÍTULO + COR DO STATUS
+========================================================= */
+
+.modal-header-main > .e2e-stepper .step {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+
+  min-width: 0;
+  min-height: 2.7rem;
+  padding: .45rem .55rem;
+
+  border: 1px solid var(--border);
+  border-radius: .45rem;
+
+  transition:
+    background .2s ease,
+    border-color .2s ease,
+    color .2s ease,
+    transform .2s ease;
+
+  cursor: pointer;
+}
+
+/* Ícone acompanha a cor do item. */
+.modal-header-main > .e2e-stepper .step-icon-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 1.25rem;
+  height: 1.25rem;
+
+  flex: 0 0 auto;
+  margin: 0;
+
+  border: none;
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+}
+
+/* Nome da área. */
+.modal-header-main > .e2e-stepper .step-label {
+  margin: 0;
+  color: inherit;
+
+  font-size: .62rem;
+  font-weight: 800;
+  line-height: 1.2;
+
+  text-align: center;
+}
+
+/* Concluído no prazo — verde escuro. */
+.modal-header-main > .e2e-stepper .step.complete {
+  border-color: #166534;
+  background: #166534;
+  color: #ffffff;
+}
+
+/* Concluído com atraso — verde claro. */
+.modal-header-main > .e2e-stepper .step.complete-late {
+  border-color: #86efac;
+  background: #dcfce7;
+  color: #166534;
+}
+
+/* Atrasado — vermelho. */
+.modal-header-main > .e2e-stepper .step.delayed {
+  border-color: #fecaca;
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+/* Em andamento / atenção — amarelo. */
+.modal-header-main > .e2e-stepper .step.ongoing {
+  border-color: #fde047;
+  background: #fef3c7;
+  color: #92400e;
+}
+
+/* Sem informação — cinza. */
+.modal-header-main > .e2e-stepper .step.empty {
+  border-color: #cbd5e1;
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+/* Engenharia permanece neutra, sem status geral. */
+.modal-header-main > .e2e-stepper .step.engineering-no-overall-status {
+  border-color: var(--border-mid);
+  background: var(--surface-2);
+  color: var(--text-sub);
+}
+
+/* Destaque da etapa atualmente selecionada. */
+.modal-header-main > .e2e-stepper .step.active {
+  outline: 2px solid var(--cyan-mid);
+  outline-offset: 2px;
+}
+
+/* Interação ao passar o mouse. */
+.modal-header-main > .e2e-stepper .step:hover {
+  filter: brightness(.97);
+  transform: translateY(-1px);
+}
+
+.modal-header-main > .e2e-stepper .step:focus-visible {
+  outline: 2px solid var(--cyan-mid);
+  outline-offset: 3px;
 }
