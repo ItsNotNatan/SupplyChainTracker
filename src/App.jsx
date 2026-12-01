@@ -7,6 +7,7 @@ import CentralOperacoes from './paginas/CentralOperacoes/CentralOperacoes.jsx'
 import BancoDeDados from './paginas/BancoDeDados/BancoDeDados.jsx'
 import { processarDados, DEMO_SHEETS } from './utils/processamento.js'
 import { fetchAllSheets } from './utils/gvizUtils.js'
+import { montarPlanilhasDoAdministrador } from './utils/integracaoAdministrador.js'
 
 const SHEETS_INICIAL = {
   followUp: [],
@@ -111,6 +112,45 @@ export default function App() {
     }, 300)
   }, [])
 
+  const handleSendAdminToDashboard = useCallback(async tables => {
+    const { sheets, importedTableCount, missingOriginalRows } =
+      montarPlanilhasDoAdministrador(tables)
+
+    if (missingOriginalRows.length) {
+      throw new Error(
+        'Existem tabelas sem os dados originais das abas. Reimporte os arquivos Excel no Administrador antes de enviar ao Painel.'
+      )
+    }
+
+    if (!importedTableCount) {
+      throw new Error(
+        'Nenhuma aba reconhecida pelo processador foi encontrada. Confira se os arquivos esperados foram importados no Administrador.'
+      )
+    }
+
+    setFeedback('Processando as planilhas importadas no Administrador...')
+
+    try {
+      const result = processarDados(sheets)
+
+      if (!result.processedData.length) {
+        throw new Error(
+          'As planilhas foram lidas, mas não geraram transmissões para a Visualização. Confira se os arquivos de origem contêm identificadores de transmissão ou Projeto, Linha e Operação.'
+        )
+      }
+
+      setProcessedData(result.processedData)
+      setUniqueProjetos(result.uniqueProjetos)
+      setUniqueLinhas(result.uniqueLinhas)
+      setUniqueOperacoes(result.uniqueOperacoes)
+      setFilters(FILTERS_INICIAIS)
+      setSelectedCard(null)
+      setTela('dashboard')
+    } finally {
+      setFeedback('')
+    }
+  }, [])
+
   function aplicarResultado(sheets) {
     const result = processarDados(sheets)
     setProcessedData(result.processedData)
@@ -165,7 +205,10 @@ export default function App() {
             )}
 
             {tela === 'database' && (
-              <BancoDeDados onBack={() => setTela('central')} />
+              <BancoDeDados
+                onBack={() => setTela('central')}
+                onSendToDashboard={handleSendAdminToDashboard}
+              />
             )}
           </main>
         </>

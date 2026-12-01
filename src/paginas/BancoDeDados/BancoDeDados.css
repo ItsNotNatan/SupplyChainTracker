@@ -134,6 +134,33 @@
   font-size: .8rem;
 }
 
+.sct-admin-send {
+  display: inline-flex;
+  min-height: 2.4rem;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  padding: .58rem .8rem;
+  border: 1px solid #059669;
+  border-radius: .5rem;
+  background: #059669;
+  color: #fff;
+  font: inherit;
+  font-size: .72rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.sct-admin-send:hover:not(:disabled) {
+  background: #047857;
+  border-color: #047857;
+}
+
+.sct-admin-send:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
+
 .sct-admin-clear {
   border-color: #cbd5e1;
   background: #fff;

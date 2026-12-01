@@ -413,7 +413,7 @@ function EngineeringScheduleTable({
                   <td>{formatDate(dates.realizado)}</td>
 
                   <td className="engineering-link-cell">
-                    {safeLink ? (
+                    {safeLink && (
                       <a
                         className="engineering-deliverable-link"
                         href={safeLink}
@@ -424,14 +424,6 @@ function EngineeringScheduleTable({
                       >
                         <Link2 size={15} />
                       </a>
-                    ) : (
-                      <span
-                        className="engineering-deliverable-link is-unavailable"
-                        aria-disabled="true"
-                        title="Link ainda não disponível na base importada"
-                      >
-                        <Link2 size={15} />
-                      </span>
                     )}
                   </td>
                 </tr>
@@ -764,7 +756,10 @@ function MaterialCard({ item, category }) {
             {isCommercial ? 'Material comercial' : 'Material construtivo'}
           </div>
 
-          <h4 className="material-description">
+          <h4
+            className="material-description"
+            title={item.descricao || 'Descrição não informada'}
+          >
             {item.descricao || 'Descrição não informada'}
           </h4>
         </div>
@@ -817,16 +812,6 @@ function DateTable({
 }) {
   if (!milestones?.length) return null
 
-  const hasAnyDate = milestones.some(({ key }) => {
-    const triple = dates?.[key]
-
-    return triple && (
-      triple.planejado ||
-      triple.previsto ||
-      triple.realizado
-    )
-  })
-
   return (
     <div className={`date-table-block ${compact ? 'compact' : ''}`}>
       <div className="date-table-heading">{title}</div>
@@ -871,11 +856,6 @@ function DateTable({
         </table>
       </div>
 
-      {!hasAnyDate && (
-        <p className="date-table-note">
-          Datas ainda não disponíveis na base importada.
-        </p>
-      )}
     </div>
   )
 }
@@ -883,8 +863,11 @@ function DateTable({
 function InfoRow({ label, value, badge = false }) {
   return (
     <div className="info-row">
-      <span className="info-label">{label}</span>
-      <span className={`info-val ${badge ? 'badge-status' : ''}`}>
+      <span className="info-label" title={label}>{label}</span>
+      <span
+        className={`info-val ${badge ? 'badge-status' : ''}`}
+        title={String(value || '—')}
+      >
         {value || '—'}
       </span>
     </div>

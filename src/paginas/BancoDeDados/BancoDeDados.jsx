@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as XLSX from 'xlsx'
 import {
-  ArrowLeft, Upload, Database, FileSpreadsheet, Table, List,
+  ArrowLeft, ArrowRight, Upload, Database, FileSpreadsheet, Table, List,
   Search, Download, Trash2, ChevronLeft, ChevronRight, X, CheckCircle2,
   AlertCircle, RefreshCw, FolderOpen
 } from 'lucide-react'
@@ -222,6 +222,35 @@ function buildTable(workbook, file, source, definition) {
     blankrows: true
   })
 
+  // Preserva também a aba original completa para o processamento da
+  // Visualização. A prévia tabular abaixo não contém todos os níveis de
+  // cabeçalho (por exemplo, Planejado/Previsto/Realizado em Engenharia).
+  const rawRows = XLSX.utils.sheet_to_json(sheet, {
+    header: 1,
+    defval: '',
+    blankrows: true
+  })
+
+  rawRows.forEach((row, rowIndex) => {
+    if (!Array.isArray(row)) return
+
+    row.forEach((cellValue, columnIndex) => {
+      const address = XLSX.utils.encode_cell({
+        r: range.s.r + rowIndex,
+        c: range.s.c + columnIndex
+      })
+      const sourceCell = sheet[address]
+      const linkTarget = sourceCell?.l?.Target || sourceCell?.l?.target || sourceCell?.l?.Href || sourceCell?.l?.href
+
+      if (linkTarget && /^https?:\/\//i.test(String(linkTarget).trim())) {
+        row[columnIndex] = {
+          value: cellValue,
+          link: String(linkTarget).trim()
+        }
+      }
+    })
+  })
+
   // Usa a linha conhecida de cada planilha real.
   // Para abas não mapeadas, procura automaticamente.
   const headerIndex = Number.isInteger(definition.headerRow)
@@ -279,6 +308,7 @@ function buildTable(workbook, file, source, definition) {
     headerRow: range.s.r + headerIndex + 1,
     columns,
     records,
+    rawRows,
     rowCount: records.length,
     columnCount: columns.length
   }
@@ -422,7 +452,7 @@ function importedDate(value) {
       })
 }
 
-export default function BancoDeDados({ onBack }) {
+export default function BancoDeDados({ onBack, onSendToDashboard }) {
   const inputRef = useRef(null)
 
   const [tables, setTables] = useState([])
@@ -434,6 +464,7 @@ export default function BancoDeDados({ onBack }) {
   const [pageSize, setPageSize] = useState(25)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [sendingToDashboard, setSendingToDashboard] = useState(false)
   const [feedback, setFeedback] = useState('')
   const [error, setError] = useState('')
   const [storageWarning, setStorageWarning] = useState('')
@@ -619,6 +650,31 @@ export default function BancoDeDados({ onBack }) {
     await importFiles(Array.from(event.target.files || []))
   }
 
+  async function handleSendToDashboard() {
+    if (!tables.length || !onSendToDashboard) return
+
+    const tablesWithoutOriginalRows = tables.filter(
+      table => !Array.isArray(table.rawRows)
+    )
+
+    if (tablesWithoutOriginalRows.length) {
+      setError(
+        'As planilhas salvas anteriormente não possuem todos os cabeçalhos originais necessários ao Painel. Reimporte os arquivos Excel nesta Área do Administrador uma vez e, depois, clique novamente em “Enviar para Visualização”.'
+      )
+      return
+    }
+
+    setSendingToDashboard(true)
+    setError('')
+
+    try {
+      await onSendToDashboard(tables)
+    } catch (err) {
+      setError(err?.message || 'Não foi possível enviar os dados para a Visualização.')
+      setSendingToDashboard(false)
+    }
+  }
+
   async function handleDelete(table) {
     if (!window.confirm(`Remover a tabela "${table.title}" desta área?`)) {
       return
@@ -688,7 +744,7 @@ export default function BancoDeDados({ onBack }) {
         </div>
 
         <div className="sct-admin-actions">
-          <label className={`sct-admin-import ${busy ? 'disabled' : ''}`}>
+          <label className={`sct-admin-import ${busy || sendingToDashboard ? 'disabled' : ''}`}>
             {busy
               ? <RefreshCw className="spin" size={16} />
               : <Upload size={16} />
@@ -701,16 +757,29 @@ export default function BancoDeDados({ onBack }) {
               type="file"
               multiple
               accept=".xlsx,.xls,.xlsm,.xlsb,.csv"
-              disabled={busy}
+              disabled={busy || sendingToDashboard}
               onChange={handleImport}
             />
           </label>
 
           <button
+            className="sct-admin-send"
+            type="button"
+            onClick={handleSendToDashboard}
+            disabled={!tables.length || busy || sendingToDashboard}
+          >
+            {sendingToDashboard
+              ? <RefreshCw className="spin" size={15} />
+              : <ArrowRight size={15} />
+            }
+            {sendingToDashboard ? 'Enviando...' : 'Enviar para Visualização'}
+          </button>
+
+          <button
             className="sct-admin-clear"
             type="button"
             onClick={handleClear}
-            disabled={!tables.length || busy}
+            disabled={!tables.length || busy || sendingToDashboard}
           >
             <Trash2 size={15} /> Limpar base local
           </button>
@@ -722,8 +791,8 @@ export default function BancoDeDados({ onBack }) {
           <strong>Importação das fontes</strong>
 
           <p>
-            Selecione os quatro Excel. O sistema identifica as abas principais,
-            encontra os cabeçalhos e organiza cada linha como um registro consultável.
+            Importe os arquivos Excel aqui para armazená-los e consultar as tabelas.
+            Depois, use “Enviar para Visualização” para processar a base e atualizar o Painel.
           </p>
         </div>
 
