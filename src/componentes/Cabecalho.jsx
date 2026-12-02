@@ -2,6 +2,7 @@ import { useState } from 'react'
 import {
   Home, Folder, AlertCircle, Calendar, Check, CheckCheck
 } from 'lucide-react'
+import logoComau from '../assets/logo-comau.png'
 
 const STATUS_KPIS = [
   { key: 'all', tone: 'total', Icon: Folder, tooltip: 'Quantidade total de transmissões' },
@@ -16,7 +17,7 @@ function BrandLogo({ className = '' }) {
 
   return (
     <img
-      src={useFallback ? '/logo-comau.svg' : '/logo-comau.png'}
+      src={useFallback ? '/logo-comau.svg' : logoComau}
       onError={() => {
         if (!useFallback) setUseFallback(true)
       }}
