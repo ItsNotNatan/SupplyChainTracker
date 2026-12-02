@@ -1,10 +1,4 @@
-/**
- * Converte as tabelas preservadas pela Área do Administrador no mesmo formato
- * de planilhas que o processador principal recebe pelo fluxo de upload.
- *
- * rawRows guarda a aba original inteira, incluindo cabeçalhos agrupados. Isso é
- * importante para ler corretamente os períodos Plan/Prev/Real de Engenharia.
- */
+
 const SHEETS_INICIAL = {
   followUp: [],
   saturacao: [],
