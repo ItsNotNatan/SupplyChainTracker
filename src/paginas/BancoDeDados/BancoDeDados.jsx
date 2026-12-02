@@ -119,6 +119,38 @@ function buildTable(workbook, file, source, definition) {
 
   const range = XLSX.utils.decode_range(sheet['!ref'])
   const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false, blankrows: true })
+
+  // Preserva a aba original completa, incluindo cabeçalhos agrupados e
+  // valores originais. O processador do Monitoramento usa rawRows para
+  // reconstruir corretamente os dados de cada fonte.
+  const rawRows = XLSX.utils.sheet_to_json(sheet, {
+    header: 1,
+    defval: '',
+    blankrows: true
+  })
+
+  // Mantém hyperlinks HTTP(S) como objetos { value, link }, sem perder
+  // o conteúdo original das células.
+  rawRows.forEach((row, rowIndex) => {
+    if (!Array.isArray(row)) return
+
+    row.forEach((cellValue, columnIndex) => {
+      const address = XLSX.utils.encode_cell({
+        r: range.s.r + rowIndex,
+        c: range.s.c + columnIndex
+      })
+      const sourceCell = sheet[address]
+      const linkTarget = sourceCell?.l?.Target || sourceCell?.l?.target || sourceCell?.l?.Href || sourceCell?.l?.href
+
+      if (linkTarget && /^https?:\/\//i.test(String(linkTarget).trim())) {
+        row[columnIndex] = {
+          value: cellValue,
+          link: String(linkTarget).trim()
+        }
+      }
+    })
+  })
+
   // Usa a linha de cabeçalho conhecida para cada aba real.
   // Para arquivos diferentes/abas não mapeadas, procura automaticamente.
   const headerIndex = Number.isInteger(definition.headerRow)
@@ -157,6 +189,7 @@ function buildTable(workbook, file, source, definition) {
     headerRow: range.s.r + headerIndex + 1,
     columns,
     records,
+    rawRows,
     rowCount: records.length,
     columnCount: columns.length
   }
@@ -413,8 +446,14 @@ export default function BancoDeDados({ onBack, onSendToDashboard, onClearMonitor
     )
 
     if (tablesWithoutOriginalRows.length) {
+      const names = tablesWithoutOriginalRows
+        .map(table => table.title || table.sheetName || table.sourceName)
+        .filter(Boolean)
+      const preview = names.slice(0, 5).join(', ')
+      const suffix = names.length > 5 ? ` e mais ${names.length - 5}` : ''
+
       setError(
-        'As planilhas salvas anteriormente não possuem todos os cabeçalhos originais necessários ao Painel. Reimporte os arquivos Excel nesta Área do Administrador uma vez e, depois, clique novamente em “Atualizar Monitoramento”.'
+        `Estas tabelas ainda não têm a cópia original necessária ao Monitoramento: ${preview}${suffix}. Reimporte os arquivos Excel correspondentes depois desta atualização e tente novamente. Os dados existentes não serão apagados.`
       )
       return
     }

@@ -200,3 +200,188 @@
   .sct-admin-import-report-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sct-admin-import-report-heading { align-items: flex-start; flex-direction: column; }
 }
+
+/* Correções de responsividade e rolagem da Área do Administrador.
+   O conteúdo deve permanecer dentro do main-content e rolar internamente,
+   sem cortar as últimas linhas da tabela ou os controles inferiores. */
+.sct-admin-page {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 1600px;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.sct-admin-page,
+.sct-admin-page *,
+.sct-admin-page *::before,
+.sct-admin-page *::after {
+  box-sizing: border-box;
+}
+
+.sct-admin-header {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.sct-admin-heading {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.sct-admin-actions {
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.sct-admin-import,
+.sct-admin-send,
+.sct-admin-clear {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.sct-admin-workspace {
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(205px, 275px) minmax(0, 1fr);
+}
+
+.sct-admin-sidebar,
+.sct-admin-data {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sct-admin-data {
+  overflow: hidden;
+}
+
+.sct-admin-table-header > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sct-admin-table-header p {
+  overflow-wrap: anywhere;
+}
+
+.sct-admin-table-actions,
+.sct-admin-grid-tools {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.sct-admin-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  max-height: min(440px, 58vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.sct-admin-data-table {
+  width: max-content;
+  min-width: 100%;
+}
+
+.sct-admin-record {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 1180px) {
+  .sct-admin-actions {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 760px) {
+  .sct-admin-page {
+    height: 100%;
+    padding-right: .75rem;
+    padding-left: .75rem;
+  }
+
+  .sct-admin-heading {
+    flex: 1 1 100%;
+  }
+
+  .sct-admin-actions {
+    display: flex;
+    flex: 1 1 100%;
+    justify-content: stretch;
+  }
+
+  .sct-admin-actions > * {
+    flex: 1 1 190px;
+    min-width: 0;
+  }
+
+  .sct-admin-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .sct-admin-sidebar {
+    max-height: 230px;
+    border-right: 0;
+    border-bottom: 1px solid #e2e8f0;
+  }
+
+  .sct-admin-data {
+    width: 100%;
+    padding: .7rem;
+  }
+
+  .sct-admin-table-header {
+    flex-wrap: wrap;
+  }
+
+  .sct-admin-table-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .sct-admin-grid-tools > label {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .sct-admin-grid-tools > span {
+    max-width: 100%;
+  }
+
+  .sct-admin-table-scroll {
+    max-height: 55vh;
+  }
+}
+
+@media (max-width: 420px) {
+  .sct-admin-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sct-admin-import-report-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sct-admin-filters {
+    max-width: 100%;
+  }
+
+  .sct-admin-table-actions button {
+    flex: 0 0 auto;
+  }
+}
