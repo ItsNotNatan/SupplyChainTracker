@@ -244,6 +244,53 @@ function readField(row, headerInfo, aliases, fallbackIndex = -1) {
   return null
 }
 
+// "Linha / OP" é um campo combinado encontrado nas planilhas de origem.
+// Os valores dessa coluna são códigos de operação, não linhas produtivas.
+function isCombinedLineOperationHeader(header) {
+  const normalized = normalizeText(header)
+  return /\b(linha|line)\s+(?:(?:de|of)\s+)?(op|ops|operacao|operation)\b/.test(normalized)
+    || /\b(op|ops|operacao|operation)\s+(?:da|de|of)\s+(linha|line)\b/.test(normalized)
+}
+
+function findCombinedLineOperationColumn(headers = []) {
+  return headers.findIndex(isCombinedLineOperationHeader)
+}
+
+function findDedicatedLineColumn(headers = []) {
+  return headers.findIndex(header => {
+    const normalized = normalizeText(header)
+    const hasLineToken = normalized.split(' ').some(token => token === 'linha' || token === 'line')
+    return hasLineToken && !isCombinedLineOperationHeader(normalized)
+  })
+}
+
+function readLineAndOperation(row, headerInfo, lineFallbackIndex = -1) {
+  const headers = headerInfo?.headers ?? []
+  const combinedIndex = findCombinedLineOperationColumn(headers)
+  const lineIndex = findDedicatedLineColumn(headers)
+  const operationIndex = findColumn(
+    headers,
+    ['codigo da operacao', 'codigo operacao', 'operacao', 'operation code', 'operation', 'codigo da op', 'op code', 'operação', 'ops', 'op'],
+    ['linha op', 'line op', 'linha de operacao', 'line of operation', 'op da linha', 'op of line']
+  )
+
+  let lineValue = lineIndex >= 0 ? row?.[lineIndex] : null
+  // O fallback posicional só é permitido quando não existe uma coluna combinada.
+  if (!hasValue(lineValue) && combinedIndex < 0 && lineFallbackIndex >= 0) {
+    lineValue = row?.[lineFallbackIndex]
+  }
+
+  let operationValue = operationIndex >= 0 ? row?.[operationIndex] : null
+  if (!hasValue(operationValue) && combinedIndex >= 0) {
+    operationValue = row?.[combinedIndex]
+  }
+
+  return {
+    linha: hasValue(lineValue) && !isPlaceholder(lineValue) ? String(unwrapCellValue(lineValue)).trim() : '',
+    operacao: hasValue(operationValue) && !isPlaceholder(operationValue) ? String(unwrapCellValue(operationValue)).trim() : ''
+  }
+}
+
 function readDate(value) {
   value = unwrapCellValue(value)
   if (!hasValue(value)) return null
@@ -265,10 +312,6 @@ function readDateTriple(row, headerInfo, milestoneAliases) {
     if (index >= 0) result[period] = readDate(row?.[index])
   }
   return result
-}
-
-function firstAvailable(...values) {
-  return values.find(value => hasValue(value)) ?? null
 }
 
 function createMaterial(row, headerInfo, typeRaw, card) {
@@ -560,26 +603,12 @@ export function processarDados(sheets = {}) {
     if (!Array.isArray(row) || row.length < 5) return
 
     const transmission = cleanTr(readField(row, followInfo, ['transmissao', 'id da transmissao', 'transmission'], 4))
-    const cliente = String(readField(row, followInfo, ['cliente', 'customer', 'projeto'], 0) ?? '').trim()
+    // Regra definida: o nome do Projeto exibido vem da coluna Cliente.
+    // WBS permanece separado como identificador técnico e não substitui Cliente.
+    const cliente = String(readField(row, followInfo, ['cliente', 'customer', 'client'], 0) ?? '').trim()
     const wbs = String(readField(row, followInfo, ['wbs', 'estrutura analitica'], 1) ?? '').trim()
-    const projectColumn = findColumn(followInfo.headers, ['nome do projeto', 'nome projeto', 'project name', 'project', 'projeto'], ['wbs'])
-    const projetoLido = projectColumn >= 0 ? row[projectColumn] : null
-    const projeto = String(firstAvailable(projetoLido, cliente, wbs, 'N/A')).trim()
-    const combinedLineOperationIndex = findColumn(followInfo.headers, ['linha op', 'line op'])
-    const combinedLineOperationHeader = combinedLineOperationIndex >= 0
-      ? normalizeText(followInfo.headers[combinedLineOperationIndex])
-      : ''
-    const combinedLineOperation = combinedLineOperationIndex >= 0
-      ? String(row[combinedLineOperationIndex] ?? '').trim()
-      : ''
-    const hasCombinedLineOperation = combinedLineOperationHeader.includes('linha op') || combinedLineOperationHeader.includes('line op')
-    const linha = hasCombinedLineOperation
-      ? ''
-      : String(readField(row, followInfo, ['linha', 'line'], 2) ?? '').trim()
-    const operacao = String(
-      readField(row, followInfo, ['operacao', 'operation', 'operation code'], -1) ||
-      (hasCombinedLineOperation ? combinedLineOperation : '')
-    ).trim()
+    const projeto = hasValue(cliente) && !isPlaceholder(cliente) ? cliente : 'N/A'
+    const { linha, operacao } = readLineAndOperation(row, followInfo, 2)
     const descricao = String(readField(row, followInfo, ['descricao', 'description', 'operation description'], 3) ?? '').trim()
     const fornecedorName = String(readField(row, followInfo, ['fornecedor', 'supplier', 'fabricante'], 11) ?? '').trim().toUpperCase()
     const risk = supRiscoMap.get(fornecedorName) || { saturacaoPerc: 0, nota: 'N/A' }
@@ -594,12 +623,14 @@ export function processarDados(sheets = {}) {
     }
     if (!card) return
 
-    card.cliente = cliente || card.cliente
-    card.projeto = projeto || card.projeto
-    card.projetoWBS = wbs || card.projetoWBS
-    card.linha = linha || card.linha
-    card.linhaOp = linha || card.linhaOp
-    card.operacao = operacao || card.operacao
+    if (hasValue(cliente) && !isPlaceholder(cliente)) card.cliente = cliente
+    if (!isPlaceholder(projeto)) card.projeto = projeto
+    if (hasValue(wbs) && !isPlaceholder(wbs)) card.projetoWBS = wbs
+    if (hasValue(linha) && !isPlaceholder(linha)) {
+      card.linha = linha
+      card.linhaOp = linha
+    }
+    if (hasValue(operacao) && !isPlaceholder(operacao)) card.operacao = operacao
     card.descricao = descricao || card.descricao
     card.qtd = readField(row, followInfo, ['quantidade', 'qtd', 'quantity'], 5) || card.qtd || 1
 
@@ -722,21 +753,38 @@ export function processarDados(sheets = {}) {
       if (!Array.isArray(row) || row.length === 0) return
       const type = readField(row, sourcingInfo, ['classe', 'classificacao', 'tipo de material', 'tipo de item', 'tipo', 'category', 'class', 'material type', 'item type'], 1)
       const transmission = cleanTr(readField(row, sourcingInfo, ['transmissao', 'id da transmissao', 'transmission'], 12))
-      const projectColumn = findColumn(sourcingInfo.headers, ['nome do projeto', 'nome projeto', 'project name', 'project', 'projeto'], ['wbs'])
-      const sourceProject = projectColumn >= 0 ? row[projectColumn] : null
-      const sourceLine = readField(row, sourcingInfo, ['linha', 'line'])
-      const sourceOperation = readField(row, sourcingInfo, ['operacao', 'operation', 'operation code'])
+      // No Sourcing Plan, a dimensão Projeto também deve representar Cliente.
+      // Não usamos WBS nem um campo genérico Projeto para substituir essa regra.
+      const sourceClient = readField(
+        row,
+        sourcingInfo,
+        ['cliente', 'customer', 'client', 'nome do cliente', 'customer name', 'client name']
+      )
+      const { linha: sourceLine, operacao: sourceOperation } = readLineAndOperation(row, sourcingInfo)
 
       let card = null
       if (hasTransmissionId(transmission)) {
         card = getOrCreateCard(transmission)
       } else {
-        card = getOrCreateVirtualCard(sourceProject, sourceLine, sourceOperation)
+        card = getOrCreateVirtualCard(sourceClient, sourceLine, sourceOperation)
       }
       if (!card) return
-      if (hasValue(sourceProject)) card.projeto = String(sourceProject).trim()
-      if (hasValue(sourceLine)) card.linha = String(sourceLine).trim()
-      if (hasValue(sourceOperation)) card.operacao = String(sourceOperation).trim()
+
+      // O Follow-up tem prioridade para o Cliente; o Sourcing Plan complementa
+      // cartões sem esse dado e fornece Linha/OP quando possui colunas próprias.
+      if (hasValue(sourceClient) && !isPlaceholder(sourceClient)) {
+        if (isPlaceholder(card.cliente)) card.cliente = String(unwrapCellValue(sourceClient)).trim()
+        if (isPlaceholder(card.projeto)) card.projeto = String(unwrapCellValue(sourceClient)).trim()
+      }
+      if (hasValue(sourceLine) && !isPlaceholder(sourceLine) && isPlaceholder(card.linha)) {
+        card.linha = String(unwrapCellValue(sourceLine)).trim()
+        card.linhaOp = card.linha
+      }
+      // Uma coluna dedicada OP/Operação do Sourcing Plan tem prioridade sobre
+      // um valor combinado herdado do Follow-up; se não houver, usamos Linha/OP.
+      if (hasValue(sourceOperation) && !isPlaceholder(sourceOperation)) {
+        card.operacao = String(unwrapCellValue(sourceOperation)).trim()
+      }
 
       const material = createMaterial(row, sourcingInfo, type, card)
       if (!material) return

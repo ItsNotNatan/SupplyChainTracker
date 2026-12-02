@@ -104,15 +104,15 @@ export default function ModalDetalhes({ card, onClose }) {
                   aria-label="Identificação da transmissão"
                 >
                   <span className="badge-outline">
-                    Projeto: {card.projeto || 'Não informado'}
+                    Projeto: {formatInfoValue(card.projeto)}
                   </span>
 
                   <span className="badge-outline">
-                    Linha: {card.linha || '—'}
+                    Linha: {formatInfoValue(card.linha)}
                   </span>
 
                   <span className="badge-outline">
-                    Operação: {card.operacao || '—'}
+                    Operação: {formatInfoValue(card.operacao)}
                   </span>
 
                   <span className="badge-outline">
@@ -121,7 +121,7 @@ export default function ModalDetalhes({ card, onClose }) {
                 </div>
 
                 <p className="modal-description">
-                  <strong>Descrição:</strong> {card.descricao || 'Não informada'}
+                  <strong>Descrição:</strong> {formatInfoValue(card.descricao)}
                 </p>
               </div>
 
@@ -259,47 +259,10 @@ export default function ModalDetalhes({ card, onClose }) {
                     }
                   />
 
-                  <InfoRow
-                    label="Montagem mecânica"
-                    value={card.manufatura?.montagemMecanica || 'Não mapeado'}
-                  />
-
-                  <InfoRow
-                    label="Medição 3D"
-                    value={card.manufatura?.medicao3D || 'Não mapeado'}
-                  />
-
-                  <InfoRow
-                    label="Bordo-máquina"
-                    value={
-                      card.manufatura?.bordoMaquina ||
-                      (card.pcp ? 'Registrado no PCP' : 'Não mapeado')
-                    }
-                  />
-
-                  <InfoRow
-                    label="Inspeção da qualidade"
-                    value={
-                      card.manufatura?.inspecaoQualidade ||
-                      card.pcp?.testes ||
-                      'Não mapeado'
-                    }
-                  />
                 </div>
 
-                <DateTable
-                  title="Entrega do dispositivo"
-                  dates={{
-                    entregaDispositivo:
-                      card.manufatura?.entregaDispositivo ||
-                      card.pcp?.entregaDispositivo
-                  }}
-                  milestones={[
-                    {
-                      key: 'entregaDispositivo',
-                      label: 'Entrega do dispositivo'
-                    }
-                  ]}
+                <ManufacturingScheduleTable
+                  card={card}
                 />
               </section>
             )}
@@ -440,8 +403,8 @@ function StatusLegend() {
   const items = [
     {
       code: 'delayed',
-      label: 'Não realizado',
-      description: 'Realizado vazio e Previsto > Planejado'
+      label: 'Vermelho',
+      description: 'Não realizado e Previsto > Planejado'
     },
     {
       code: 'late-complete',
@@ -456,7 +419,7 @@ function StatusLegend() {
     {
       code: 'attention',
       label: 'Amarelo',
-      description: 'Previsto ≤ Hoje + 7 dias'
+      description: 'Previsto <= Hoje + 7 dias'
     }
   ]
 
@@ -758,9 +721,9 @@ function MaterialCard({ item, category }) {
 
           <h4
             className="material-description"
-            title={item.descricao || 'Descrição não informada'}
+            title={formatInfoValue(item.descricao)}
           >
-            {item.descricao || 'Descrição não informada'}
+            {formatInfoValue(item.descricao)}
           </h4>
         </div>
 
@@ -801,6 +764,50 @@ function MaterialCard({ item, category }) {
         milestones={MATERIAL_MILESTONES}
       />
     </article>
+  )
+}
+
+function ManufacturingScheduleTable({ card }) {
+  const deliveryDates = card.manufatura?.entregaDispositivo || card.pcp?.entregaDispositivo || {}
+  const rows = [
+    { key: 'montagemMecanica', label: 'Montagem mecânica', value: card.manufatura?.montagemMecanica },
+    { key: 'medicao3D', label: 'Medição 3D', value: card.manufatura?.medicao3D },
+    { key: 'bordoMaquina', label: 'Bordo-máquina', value: card.manufatura?.bordoMaquina },
+    { key: 'inspecaoQualidade', label: 'Inspeção da qualidade', value: card.manufatura?.inspecaoQualidade || card.pcp?.testes },
+    { key: 'entregaDispositivo', label: 'Entrega do dispositivo', value: '', dates: deliveryDates }
+  ]
+
+  return (
+    <div className="date-table-block manufacturing-schedule-block">
+      <div className="date-table-heading">Cronograma de acompanhamento</div>
+      <div className="date-table-scroll">
+        <table className="date-table manufacturing-schedule-table">
+          <thead>
+            <tr>
+              <th>Marco</th>
+              <th>Situação / informação</th>
+              <th>Planejado</th>
+              <th>Previsto</th>
+              <th>Realizado</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(row => {
+              const dates = row.dates || {}
+              return (
+                <tr key={row.key}>
+                  <th scope="row">{row.label}</th>
+                  <td>{formatInfoValue(row.value)}</td>
+                  <td>{formatDate(dates.planejado) || '-'}</td>
+                  <td>{formatDate(dates.previsto) || '-'}</td>
+                  <td>{formatDate(dates.realizado) || '-'}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
   )
 }
 
@@ -860,15 +867,26 @@ function DateTable({
   )
 }
 
+function formatInfoValue(value) {
+  if (value === null || value === undefined) return '-'
+  const text = String(value).trim()
+  const normalized = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  if (!normalized || ['—', '–', '-', 'n/a', 'na', 'não mapeado', 'nao mapeado', 'não informado', 'nao informado', 'não informada', 'nao informada', 's/ descricao', 's/ descrição'].includes(normalized)) return '-'
+  if (/^s\.?\s*andre$/i.test(normalized)) return 'Santo André'
+  return text
+}
+
 function InfoRow({ label, value, badge = false }) {
+  const displayValue = formatInfoValue(value)
+
   return (
     <div className="info-row">
       <span className="info-label" title={label}>{label}</span>
       <span
         className={`info-val ${badge ? 'badge-status' : ''}`}
-        title={String(value || '—')}
+        title={displayValue}
       >
-        {value || '—'}
+        {displayValue}
       </span>
     </div>
   )

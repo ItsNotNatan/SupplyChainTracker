@@ -3138,3 +3138,87 @@ body {
   outline: 2px solid var(--cyan-mid);
   outline-offset: 3px;
 }
+
+
+/* Ajustes da reunião de 01/12/2026 */
+.header-title-wrapper { gap: .75rem; }
+.header-logo-img { height: 2.65rem; width: auto; object-fit: contain; }
+.app-header-actions { display: flex; align-items: center; justify-content: flex-end; gap: .55rem; min-width: 0; }
+.header-status-kpis { display: flex; align-items: center; justify-content: flex-end; gap: .28rem; flex-wrap: nowrap; }
+.header-status-kpi {
+  display: inline-flex; align-items: center; justify-content: center; gap: .3rem;
+  min-width: 2.95rem; height: 2.25rem; padding: .22rem .42rem;
+  border: 1px solid transparent; border-left-width: 3px; border-radius: .42rem;
+  font: inherit; font-size: .76rem; cursor: pointer; transition: transform .15s ease, box-shadow .15s ease;
+}
+.header-status-kpi strong { font-size: .88rem; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
+.header-status-kpi:hover { transform: translateY(-1px); box-shadow: 0 2px 7px rgba(15,23,42,.12); }
+.header-status-kpi:focus-visible { outline: 2px solid var(--cyan-mid); outline-offset: 2px; }
+.header-status-kpi.is-selected { box-shadow: 0 0 0 2px rgba(15,23,42,.18); }
+.header-status-kpi--total { color: #075985; background: #e0f2fe; border-color: #7dd3fc; border-left-color: #0284c7; }
+.header-status-kpi--delayed { color: #991b1b; background: #fee2e2; border-color: #fecaca; border-left-color: #dc2626; }
+.header-status-kpi--attention { color: #92400e; background: #fef3c7; border-color: #fde68a; border-left-color: #d97706; }
+.header-status-kpi--late-complete { color: #166534; background: #dcfce7; border-color: #bbf7d0; border-left-color: #86efac; }
+.header-status-kpi--complete { color: #14532d; background: #bbf7d0; border-color: #86efac; border-left-color: #15803d; }
+.sct-home-hub-logo { display: block; width: auto; height: 6.2rem; margin: 0 auto 1.35rem; object-fit: contain; }
+
+/* Caixa de etapa: título e ícones ficam juntos, centralizados. */
+.transmission-card .stage-box {
+  position: relative; min-height: 2.8rem; padding: .38rem .22rem;
+  display: flex; align-items: center; justify-content: center; overflow: visible;
+}
+.stage-content { display: inline-flex; align-items: center; justify-content: center; gap: .28rem; min-width: 0; width: 100%; }
+.transmission-card .stage-title { font-size: .58rem; line-height: 1.15; letter-spacing: .01em; color: currentColor; text-transform: none; white-space: nowrap; }
+.stage-icons { display: inline-flex; align-items: center; justify-content: center; gap: .18rem; flex: 0 0 auto; }
+.transmission-card .stage-department-icon { width: .78rem; height: .78rem; opacity: .72; }
+.transmission-card .stage-status-icon { width: .82rem; height: .82rem; }
+.stage-box::after {
+  content: attr(data-tooltip); position: absolute; z-index: 30; left: 50%; bottom: calc(100% + .48rem);
+  width: max-content; max-width: min(19rem, 78vw); padding: .55rem .68rem;
+  border: 1px solid #334155; border-radius: .45rem; background: #0f172a; color: #fff;
+  font-size: .68rem; font-weight: 500; line-height: 1.45; text-align: left; white-space: pre-line;
+  box-shadow: 0 6px 18px rgba(15,23,42,.22); opacity: 0; visibility: hidden; pointer-events: none;
+  transform: translate(-50%, .25rem); transition: opacity .14s ease, transform .14s ease, visibility .14s ease;
+}
+.stage-box:hover::after, .stage-box:focus-visible::after { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+.stage-box:hover { transform: none; }
+.transmission-card .transmission-title { font-size: clamp(.7rem, .92vw, .98rem); letter-spacing: -.02em; line-height: 1.28; font-weight: 850; }
+.transmission-card .card-desc { font-size: .76rem; line-height: 1.42; }
+
+/* A legenda começa logo no topo do conteúdo do modal. */
+.modal-body { padding-top: .42rem; }
+.schedule-status-legend { margin: 0 0 .6rem; padding: .52rem .7rem; gap: .55rem; }
+.schedule-status-legend-items { gap: .4rem .85rem; }
+.schedule-status-legend-item { font-size: .64rem; }
+
+/* Cronograma da Manufatura: as quatro etapas aparecem antes da entrega do dispositivo. */
+.manufacturing-schedule-table { min-width: 650px; }
+.manufacturing-schedule-table th:first-child { min-width: 10.5rem; }
+.manufacturing-schedule-table th:nth-child(2), .manufacturing-schedule-table td:nth-child(2) { min-width: 10rem; }
+.manufacturing-schedule-table td { vertical-align: middle; }
+.manufacturing-schedule-block { margin-top: .8rem; }
+
+@media (max-width: 900px) {
+  .app-header { gap: .65rem; flex-wrap: wrap; }
+  .app-header-actions { flex: 1 1 100%; justify-content: flex-end; }
+  .header-status-kpis { margin-left: auto; }
+  .header-status-kpi { height: 2rem; min-width: 2.65rem; padding: .18rem .32rem; }
+}
+@media (max-width: 520px) {
+  .header-title-wrapper { flex: 1 1 auto; }
+  .header-logo-img { height: 2.15rem; }
+  .app-header-actions { flex-wrap: wrap; justify-content: space-between; }
+  .header-status-kpis { flex: 1 1 100%; justify-content: flex-start; gap: .22rem; }
+  .header-status-kpi { flex: 1 1 auto; min-width: 0; height: 1.85rem; padding: .16rem .25rem; gap: .2rem; }
+  .header-status-kpi strong { font-size: .78rem; }
+  .header-status-kpi svg { width: .82rem; height: .82rem; }
+  .app-header-actions .header-home-btn { margin-left: auto; }
+  .sct-home-hub-logo { height: 5rem; }
+  .transmission-card .transmission-title { font-size: .78rem; }
+  .transmission-card .card-desc { font-size: .72rem; }
+  .stage-box::after { left: auto; right: 0; transform: translate(0, .25rem); }
+  .stage-box:hover::after, .stage-box:focus-visible::after { transform: translate(0, 0); }
+}
+
+/* Os balões de status precisam ultrapassar a borda do cartão. */
+.card.transmission-card { overflow: visible; }

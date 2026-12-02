@@ -170,3 +170,19 @@ graph TD;
 <div align="center">
   <p>Documentação desenvolvida por Natan Guimarães dos Santos e Heron de Souza.</p>
 </div>
+
+
+## Atualização da reunião de 01/12/2026
+
+A versão inclui os ajustes de cabeçalho, indicadores coloridos, dicas de status nas quatro etapas, legenda corrigida, campos vazios com hífen e cronograma de acompanhamento da Manufatura. A Área do Administrador foi simplificada para upload, conferência das fontes e atualização do Monitoramento.
+
+### Logotipo COMAU
+
+O PNG original não estava presente na exportação enviada. O projeto usa `public/logo-comau.svg` como fallback e procura automaticamente `public/logo-comau.png` primeiro. Quando o arquivo original estiver disponível, coloque-o nesse caminho para que a interface use o PNG sem alterar o código.
+
+### Executar
+
+```bash
+npm install
+npm run dev
+```

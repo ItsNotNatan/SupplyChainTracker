@@ -1,4 +1,3 @@
-
 import { Hash, PenTool, Package, Settings, Factory, Folder } from 'lucide-react'
 import { getTheme } from '../utils/formatadores.js'
 
@@ -8,6 +7,21 @@ const STAGES_MAP = [
   { key: 'Construtivos', label: 'Construtivos', icon: Settings },
   { key: 'Manufatura', label: 'Manufatura', icon: Factory }
 ]
+
+function getLegendStatus(status) {
+  switch (status) {
+    case 'On delayed':
+      return 'Vermelho: Não realizado e Previsto > Planejado'
+    case 'Complete late':
+      return 'Verde claro: Realizado > Planejado'
+    case 'Complete':
+      return 'Verde escuro: Realizado <= Planejado'
+    case 'Ongoing':
+      return 'Amarelo: Previsto <= Hoje + 7 dias'
+    default:
+      return 'Sem informação suficiente para classificar'
+  }
+}
 
 export default function CardTransmissao({ card, onSelect, index = 0 }) {
   return (
@@ -28,44 +42,33 @@ export default function CardTransmissao({ card, onSelect, index = 0 }) {
         </span>
       </div>
 
-      <h3 className="card-title transmission-title">{card.id}</h3>
+      <h3 className="card-title transmission-title">{card.id || '-'}</h3>
 
       <p className="card-desc">
-        <strong>Descrição:</strong> {card.descricao || 'Não informada'}
+        <strong>Descrição:</strong> {card.descricao || '-'}
       </p>
 
       <div className="card-stages" aria-label="Status das classes">
         {STAGES_MAP.map(({ key, label, icon: StageIcon }) => {
-          const isEngineering = key === 'Engenharia'
           const theme = getTheme(card.stages?.[key])
           const StatusIcon = theme.Icon
+          const tooltip = `Status: ${getLegendStatus(card.stages?.[key])}\nClique para ver detalhes de ${label}.`
 
           return (
             <button
               key={key}
               type="button"
-              className={`stage-box ${isEngineering ? 'engineering-no-overall-status' : theme.c}`}
-              style={{
-                appearance: 'none',
-                WebkitAppearance: 'none',
-                width: '100%',
-                font: 'inherit',
-                color: 'inherit',
-                cursor: 'pointer',
-                textAlign: 'center'
-              }}
+              className={`stage-box ${theme.c}`}
               onClick={() => onSelect?.({ ...card, _initialTab: key })}
-              title={`Abrir somente ${label}`}
-              aria-label={`Abrir ${label} da transmissão ${card.id}`}
+              aria-label={`${label}. ${tooltip.replace('\n', '. ')}`}
+              data-tooltip={tooltip}
             >
-              <span className="stage-title">{label}</span>
-
-              <span
-                className="stage-status"
-                aria-label={isEngineering ? 'Status individual por entregável' : `Status ${theme.t}`}
-              >
-                <StageIcon className="stage-department-icon" />
-                {!isEngineering && <StatusIcon className="stage-status-icon" />}
+              <span className="stage-content">
+                <span className="stage-title">{label}</span>
+                <span className="stage-icons" aria-hidden="true">
+                  <StageIcon className="stage-department-icon" />
+                  <StatusIcon className="stage-status-icon" />
+                </span>
               </span>
             </button>
           )

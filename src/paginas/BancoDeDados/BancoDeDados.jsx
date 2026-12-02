@@ -452,7 +452,7 @@ function importedDate(value) {
       })
 }
 
-export default function BancoDeDados({ onBack, onSendToDashboard }) {
+export default function BancoDeDados({ onBack, onSendToDashboard, onClearMonitoringData, hasMonitoringData = false }) {
   const inputRef = useRef(null)
 
   const [tables, setTables] = useState([])
@@ -693,10 +693,27 @@ export default function BancoDeDados({ onBack, onSendToDashboard }) {
     }
   }
 
+  async function handleClearMonitoringData() {
+    if (!hasMonitoringData || !onClearMonitoringData) return
+
+    const confirmed = window.confirm(
+      'Apagar os dados atualmente carregados no Painel de Monitoramento? As planilhas e tabelas importadas na Área do Administrador serão preservadas.'
+    )
+    if (!confirmed) return
+
+    try {
+      onClearMonitoringData()
+      setError('')
+      setFeedback('Dados do Monitoramento apagados. As tabelas da Área do Administrador foram preservadas.')
+    } catch (err) {
+      setError(err.message || 'Não foi possível apagar os dados do Monitoramento.')
+    }
+  }
+
   async function handleClear() {
     if (
       !tables.length ||
-      !window.confirm('Remover todas as tabelas salvas neste navegador?')
+      !window.confirm('Apagar todas as tabelas importadas e salvas na Área do Administrador neste navegador? Esta ação não pode ser desfeita.')
     ) {
       return
     }
@@ -706,17 +723,21 @@ export default function BancoDeDados({ onBack, onSendToDashboard }) {
 
       setTables([])
       setSelectedId('')
-      setFeedback('Base local limpa.')
+      setFeedback('Base administrativa limpa.')
     } catch (err) {
-      setError(err.message || 'Não foi possível limpar a base local.')
+      setError(err.message || 'Não foi possível limpar a base administrativa.')
     }
   }
 
-  const firstRow = foundRows.length ? start + 1 : 0
-  const lastRow = Math.min(start + pageSize, foundRows.length)
+  const loadedFileCount = new Set(tables.map(table => table.sourceName).filter(Boolean)).size
+  const sourceSummary = SOURCES.map(([key, label]) => {
+    const sourceTables = tables.filter(table => table.sourceKey === key)
+    const files = Array.from(new Set(sourceTables.map(table => table.sourceName).filter(Boolean)))
+    return { key, label, sourceTables, files }
+  })
 
   return (
-    <section className="sct-admin-page">
+    <section className="sct-admin-page sct-admin-simple-page">
       <header className="sct-admin-header">
         <div className="sct-admin-heading">
           <button
@@ -733,25 +754,16 @@ export default function BancoDeDados({ onBack, onSendToDashboard }) {
           </div>
 
           <div>
-            <span className="sct-admin-eyebrow">
-              SUPPLY CHAIN TRACKER
-            </span>
-
+            <span className="sct-admin-eyebrow">SUPPLY CHAIN TRACKER</span>
             <h1>Área do Administrador</h1>
-
-            <p>Leitura e consulta das tabelas de origem.</p>
+            <p>Carregamento das bases utilizadas pelo Monitoramento.</p>
           </div>
         </div>
 
-        <div className="sct-admin-actions">
+        <div className="sct-admin-actions sct-admin-simple-actions">
           <label className={`sct-admin-import ${busy || sendingToDashboard ? 'disabled' : ''}`}>
-            {busy
-              ? <RefreshCw className="spin" size={16} />
-              : <Upload size={16} />
-            }
-
+            {busy ? <RefreshCw className="spin" size={16} /> : <Upload size={16} />}
             {busy ? 'Importando...' : 'Importar planilhas'}
-
             <input
               ref={inputRef}
               type="file"
@@ -768,11 +780,18 @@ export default function BancoDeDados({ onBack, onSendToDashboard }) {
             onClick={handleSendToDashboard}
             disabled={!tables.length || busy || sendingToDashboard}
           >
-            {sendingToDashboard
-              ? <RefreshCw className="spin" size={15} />
-              : <ArrowRight size={15} />
-            }
-            {sendingToDashboard ? 'Enviando...' : 'Enviar para Visualização'}
+            {sendingToDashboard ? <RefreshCw className="spin" size={15} /> : <ArrowRight size={15} />}
+            {sendingToDashboard ? 'Atualizando...' : 'Atualizar Monitoramento'}
+          </button>
+
+          <button
+            className="sct-admin-clear"
+            type="button"
+            onClick={handleClearMonitoringData}
+            disabled={!hasMonitoringData || busy || sendingToDashboard}
+            title="Apaga os dados carregados no Monitoramento e preserva as planilhas importadas"
+          >
+            <Trash2 size={15} /> Apagar Monitoramento
           </button>
 
           <button
@@ -780,26 +799,23 @@ export default function BancoDeDados({ onBack, onSendToDashboard }) {
             type="button"
             onClick={handleClear}
             disabled={!tables.length || busy || sendingToDashboard}
+            title="Apaga todas as planilhas armazenadas nesta Área do Administrador"
           >
             <Trash2 size={15} /> Limpar base local
           </button>
         </div>
       </header>
 
-      <div className="sct-admin-intro">
+      <section className="sct-admin-simple-intro">
+        <div className="sct-admin-simple-intro-icon"><Upload size={22} /></div>
         <div>
-          <strong>Importação das fontes</strong>
-
+          <strong>Importe os arquivos atualizados</strong>
           <p>
-            Importe os arquivos Excel aqui para armazená-los e consultar as tabelas.
-            Depois, use “Enviar para Visualização” para processar a base e atualizar o Painel.
+            Selecione os arquivos Excel recebidos. O sistema reconhece as fontes e suas abas automaticamente.
+            Depois, use “Atualizar Monitoramento” para processar os dados carregados.
           </p>
         </div>
-
-        <span>
-          <Database size={15} /> Armazenamento local neste navegador
-        </span>
-      </div>
+      </section>
 
       {feedback && (
         <div className="sct-admin-message success">
@@ -811,8 +827,7 @@ export default function BancoDeDados({ onBack, onSendToDashboard }) {
         <div className="sct-admin-message error">
           <AlertCircle size={16} />
           <span>{error}</span>
-
-          <button type="button" onClick={() => setError('')}>
+          <button type="button" onClick={() => setError('')} aria-label="Fechar aviso">
             <X size={15} />
           </button>
         </div>
@@ -824,368 +839,59 @@ export default function BancoDeDados({ onBack, onSendToDashboard }) {
         </div>
       )}
 
-      <div className="sct-admin-stats">
-        <Stat
-          icon={FileSpreadsheet}
-          label="Fontes importadas"
-          value={totals.sources}
-        />
-
-        <Stat
-          icon={Table}
-          label="Tabelas criadas"
-          value={totals.tables}
-        />
-
-        <Stat
-          icon={List}
-          label="Linhas / registros"
-          value={totals.rows.toLocaleString('pt-BR')}
-        />
-
-        <Stat
-          icon={Table}
-          label="Colunas / campos"
-          value={totals.columns.toLocaleString('pt-BR')}
-        />
+      <div className="sct-admin-simple-summary">
+        <div className="sct-admin-simple-stat">
+          <strong>{loadedFileCount}</strong>
+          <span>Arquivos carregados</span>
+        </div>
+        <div className="sct-admin-simple-stat">
+          <strong>{totals.sources}</strong>
+          <span>Fontes reconhecidas</span>
+        </div>
+        <div className="sct-admin-simple-stat">
+          <strong>{totals.tables}</strong>
+          <span>Abas importadas</span>
+        </div>
       </div>
 
-      <nav className="sct-admin-filters">
-        <button
-          className={sourceFilter === 'todos' ? 'active' : ''}
-          onClick={() => setSourceFilter('todos')}
-          type="button"
-        >
-          Todas <b>{tables.length}</b>
-        </button>
-
-        {SOURCES
-          .filter(([key]) => tables.some(table => table.sourceKey === key))
-          .map(([key, label]) => (
-            <button
-              key={key}
-              className={sourceFilter === key ? 'active' : ''}
-              onClick={() => setSourceFilter(key)}
-              type="button"
-            >
-              {label}
-              <b>
-                {tables.filter(table => table.sourceKey === key).length}
-              </b>
-            </button>
-          ))}
-      </nav>
-
-      <div className="sct-admin-workspace">
-        <aside className="sct-admin-sidebar">
-          <div className="sct-admin-sidebar-title">
-            <div>
-              <strong>Fontes e tabelas</strong>
-              <small>{visibleTables.length} tabela(s)</small>
-            </div>
-
-            <FolderOpen size={18} />
+      <section className="sct-admin-source-overview" aria-label="Status das fontes importadas">
+        <div className="sct-admin-source-overview-heading">
+          <div>
+            <strong>Fontes de dados</strong>
+            <p>Confira se os arquivos necessários foram carregados.</p>
           </div>
+          {loading && <span className="sct-admin-loading-label"><RefreshCw className="spin" size={14} /> Carregando...</span>}
+        </div>
 
-          {loading ? (
-            <div className="sct-admin-empty">
-              Carregando...
-            </div>
-          ) : visibleTables.length ? (
-            <div className="sct-admin-table-list">
-              {visibleTables.map(table => (
-                <button
-                  key={table.id}
-                  type="button"
-                  className={`sct-admin-table-item ${
-                    selectedId === table.id ? 'active' : ''
-                  }`}
-                  onClick={() => setSelectedId(table.id)}
-                >
-                  <Table size={17} />
-
-                  <span>
-                    <strong>{table.title}</strong>
-
-                    <small>
-                      {table.sourceLabel} · {table.sheetName}
-                    </small>
-
-                    <em>
-                      {table.rowCount.toLocaleString('pt-BR')} linhas · {table.columnCount} colunas
-                    </em>
-                  </span>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="sct-admin-empty">
-              <FileSpreadsheet size={25} />
-              <strong>Nenhuma tabela carregada</strong>
-              <span>
-                Importe os arquivos para gerar as tabelas administrativas.
+        <div className="sct-admin-source-grid">
+          {sourceSummary.map(source => (
+            <article
+              key={source.key}
+              className={`sct-admin-source-card ${source.files.length ? 'is-loaded' : 'is-pending'}`}
+            >
+              <div className="sct-admin-source-card-top">
+                <strong>{source.label}</strong>
+                {source.files.length ? <CheckCircle2 size={18} /> : <span className="sct-admin-source-pending-dot" />}
+              </div>
+              <span className="sct-admin-source-state">
+                {source.files.length
+                  ? `${source.files.length} arquivo(s) · ${source.sourceTables.length} aba(s)`
+                  : 'Aguardando importação'}
               </span>
-            </div>
-          )}
-        </aside>
-
-        <main className="sct-admin-data">
-          {currentTable ? (
-            <>
-              <div className="sct-admin-table-header">
-                <div>
-                  <small>
-                    {currentTable.sourceLabel} · {currentTable.sheetName}
-                  </small>
-
-                  <h2>{currentTable.title}</h2>
-
-                  <p>
-                    {currentTable.sourceName} · cabeçalho na linha {currentTable.headerRow}
-                  </p>
-                </div>
-
-                <div className="sct-admin-table-actions">
-                  <button
-                    type="button"
-                    onClick={() => downloadCsv(currentTable)}
-                  >
-                    <Download size={15} /> CSV
-                  </button>
-
-                  <button
-                    className="delete"
-                    type="button"
-                    onClick={() => handleDelete(currentTable)}
-                    title="Remover tabela"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              </div>
-
-              <section className="sct-admin-columns">
-                <strong>
-                  <Table size={15} /> {currentTable.columns.length} colunas identificadas
-                </strong>
-
-                <div>
-                  {currentTable.columns.map((column, index) => (
-                    <span
-                      key={`${column}-${index}`}
-                      title={column}
-                    >
-                      <i>{index + 1}</i> {column}
-                    </span>
-                  ))}
-                </div>
-              </section>
-
-              <div className="sct-admin-grid-tools">
-                <label>
-                  <Search size={15} />
-
-                  <input
-                    value={search}
-                    onChange={event => setSearch(event.target.value)}
-                    placeholder="Pesquisar em todas as colunas..."
-                  />
-
-                  {search && (
-                    <button
-                      type="button"
-                      onClick={() => setSearch('')}
-                    >
-                      <X size={14} />
-                    </button>
-                  )}
-                </label>
-
-                <span>
-                  Linhas por página
-
-                  <select
-                    value={pageSize}
-                    onChange={event => setPageSize(Number(event.target.value))}
-                  >
-                    {PAGE_SIZES.map(size => (
-                      <option key={size}>{size}</option>
-                    ))}
-                  </select>
-                </span>
-              </div>
-
-              <div className="sct-admin-grid-caption">
-                <span>
-                  {foundRows.length.toLocaleString('pt-BR')} registro(s)
-                </span>
-
-                <span>
-                  Importado em {importedDate(currentTable.importedAt)}
-                </span>
-              </div>
-
-              <div className="sct-admin-table-scroll">
-                <table className="sct-admin-data-table">
-                  <thead>
-                    <tr>
-                      <th className="row-number">Linha Excel</th>
-
-                      {currentTable.columns.map((column, index) => (
-                        <th
-                          key={`${column}-${index}`}
-                          title={column}
-                        >
-                          {column}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {rowsOnPage.map(row => (
-                      <tr
-                        key={row.rowNumber}
-                        className={selectedRow === row.rowNumber ? 'selected' : ''}
-                        onClick={() => setSelectedRow(value =>
-                          value === row.rowNumber ? null : row.rowNumber
-                        )}
-                      >
-                        <td className="row-number">{row.rowNumber}</td>
-
-                        {currentTable.columns.map((column, index) => (
-                          <td
-                            key={`${column}-${index}`}
-                            title={row.values[index]}
-                          >
-                            {row.values[index] || (
-                              <span className="empty-cell">—</span>
-                            )}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-
-                {!rowsOnPage.length && (
-                  <div className="sct-admin-no-results">
-                    <Search size={22} />
-                    <strong>Nenhum registro encontrado</strong>
-                    <span>Altere ou limpe a pesquisa.</span>
-                  </div>
-                )}
-              </div>
-
-              {!!foundRows.length && (
-                <div className="sct-admin-pagination">
-                  <span>
-                    Exibindo {firstRow}–{lastRow} de {foundRows.length.toLocaleString('pt-BR')}
-                  </span>
-
-                  <div>
-                    <button
-                      type="button"
-                      disabled={currentPage === 1}
-                      onClick={() => setPage(1)}
-                    >
-                      «
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={currentPage === 1}
-                      onClick={() => setPage(value => value - 1)}
-                    >
-                      <ChevronLeft size={15} />
-                    </button>
-
-                    <b>{currentPage} / {pages}</b>
-
-                    <button
-                      type="button"
-                      disabled={currentPage === pages}
-                      onClick={() => setPage(value => value + 1)}
-                    >
-                      <ChevronRight size={15} />
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={currentPage === pages}
-                      onClick={() => setPage(pages)}
-                    >
-                      »
-                    </button>
-                  </div>
-                </div>
+              {source.files.length > 0 && (
+                <small title={source.files.join('\n')}>
+                  {source.files.length <= 2
+                    ? source.files.join(' · ')
+                    : `${source.files.slice(0, 2).join(' · ')} · +${source.files.length - 2} arquivo(s)`}
+                </small>
               )}
-
-              {selectedRecord && (
-                <section className="sct-admin-record">
-                  <div>
-                    <strong>
-                      Detalhes do registro · linha {selectedRecord.rowNumber}
-                    </strong>
-
-                    <button
-                      type="button"
-                      onClick={() => setSelectedRow(null)}
-                    >
-                      <X size={16} />
-                    </button>
-                  </div>
-
-                  <dl>
-                    {currentTable.columns.map((column, index) => (
-                      <div key={`${column}-${index}`}>
-                        <dt>{column}</dt>
-                        <dd>{selectedRecord.values[index] || '—'}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </section>
-              )}
-            </>
-          ) : (
-            <div className="sct-admin-welcome">
-              <div>
-                <Database size={30} />
-              </div>
-
-              <h2>Organize as bases do Supply Chain Tracker</h2>
-
-              <p>
-                Importe os arquivos Excel para transformar abas, linhas e colunas
-                em tabelas administrativas com pesquisa, paginação e consulta
-                de cada registro.
-              </p>
-
-              <label className="sct-admin-import sct-admin-import-large">
-                <Upload size={16} /> Selecionar arquivos Excel
-
-                <input
-                  type="file"
-                  multiple
-                  accept=".xlsx,.xls,.xlsm,.xlsb,.csv"
-                  disabled={busy}
-                  onChange={handleImport}
-                />
-              </label>
-
-              <small>
-                Fontes esperadas: Comerciais, Construtivos, Engenharia,
-                PCP Manufacturing e Sourcing Plan.
-              </small>
-            </div>
-          )}
-        </main>
-      </div>
+            </article>
+          ))}
+        </div>
+      </section>
 
       <footer className="sct-admin-footer">
-        Os arquivos Excel originais não são modificados. Nesta versão, os dados
-        ficam armazenados localmente neste navegador; ainda não há conexão com
-        um banco de dados compartilhado em servidor.
+        O carregamento é feito pela pessoa responsável pela atualização das bases. Nesta versão, os arquivos ficam armazenados localmente neste navegador.
       </footer>
     </section>
   )

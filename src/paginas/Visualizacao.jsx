@@ -202,10 +202,12 @@ export default function Visualizacao({
   uniqueOperacoes,
   selectedCard,
   onSelectCard,
-  onCloseModal
+  onCloseModal,
+  statusFilter,
+  onStatusFilterChange,
+  onStatusCountsChange
 }) {
   const [page, setPage] = useState(1)
-  const [statusFilter, setStatusFilter] = useState('all')
   const [collapsedGroups, setCollapsedGroups] = useState(
     () => new Set()
   )
@@ -366,6 +368,10 @@ export default function Visualizacao({
     return counts
   }, [filteredByCriteria.length, classifiedCards])
 
+  useEffect(() => {
+    onStatusCountsChange?.(statusCounts)
+  }, [statusCounts, onStatusCountsChange])
+
   const filtered = useMemo(() => {
     if (statusFilter === 'all') {
       return filteredByCriteria
@@ -376,43 +382,6 @@ export default function Visualizacao({
       .map(({ card }) => card)
   }, [filteredByCriteria, classifiedCards, statusFilter])
 
-  const statusCards = [
-    {
-      key: 'all',
-      label: 'Total',
-      tone: 'total',
-      Icon: Folder,
-      description: 'Todas as transmissões dos filtros atuais'
-    },
-    {
-      key: 'delayed',
-      label: 'Em atraso',
-      tone: 'delayed',
-      Icon: AlertCircle,
-      description: 'Pelo menos um marco vermelho'
-    },
-    {
-      key: 'attention',
-      label: 'Prox. 7 dias',
-      tone: 'attention',
-      Icon: Calendar,
-      description: 'Previsto dentro dos próximos sete dias'
-    },
-    {
-      key: 'late-complete',
-      label: 'Concluído em atraso',
-      tone: 'late-complete',
-      Icon: Check,
-      description: 'Marcos conhecidos concluídos após o planejado'
-    },
-    {
-      key: 'complete',
-      label: 'Concluído no prazo',
-      tone: 'complete',
-      Icon: CheckCheck,
-      description: 'Marcos conhecidos concluídos no prazo'
-    }
-  ]
 
   // =========================================================
   // CONTROLES DA HIERARQUIA
@@ -442,15 +411,7 @@ export default function Visualizacao({
     onFilterChange('linha', [])
     onFilterChange('operacao', [])
 
-    setStatusFilter('all')
-  }
-
-  const handleStatusFilter = key => {
-    if (key === 'all' || statusFilter === key) {
-      setStatusFilter('all')
-    } else {
-      setStatusFilter(key)
-    }
+    onStatusFilterChange?.('all')
   }
 
   // =========================================================
@@ -537,46 +498,6 @@ export default function Visualizacao({
             <FilterX size={17} />
           </button>
 
-        </div>
-
-        {/* INDICADORES DE STATUS */}
-        <div
-          className="transmission-status-kpis"
-          aria-label="Resumo de transmissões por status"
-        >
-          {statusCards.map(({
-            key,
-            label,
-            tone,
-            Icon,
-            description
-          }) => (
-            <button
-              type="button"
-              key={key}
-              className={`transmission-kpi transmission-kpi--${tone}${
-                statusFilter === key ? ' is-selected' : ''
-              }`}
-              onClick={() => handleStatusFilter(key)}
-              aria-pressed={statusFilter === key}
-              title={`${description}. Clique para filtrar as transmissões.`}
-            >
-              <span
-                className="transmission-kpi-icon"
-                aria-hidden="true"
-              >
-                <Icon size={18} strokeWidth={2.1} />
-              </span>
-
-              <strong className="transmission-kpi-value">
-                {statusCounts[key]}
-              </strong>
-
-              <span className="sr-only">
-                {label}
-              </span>
-            </button>
-          ))}
         </div>
 
         {/* CARTÕES E HIERARQUIA */}

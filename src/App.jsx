@@ -39,6 +39,8 @@ export default function App() {
   const [uniqueLinhas, setUniqueLinhas] = useState(new Set())
   const [uniqueOperacoes, setUniqueOperacoes] = useState(new Set())
   const [selectedCard, setSelectedCard] = useState(null)
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [statusCounts, setStatusCounts] = useState({ all: 0, delayed: 0, attention: 0, 'late-complete': 0, complete: 0 })
 
   const handleAddFiles = useCallback((files) => {
     setFileQueue(previous => {
@@ -145,6 +147,8 @@ export default function App() {
       setUniqueOperacoes(result.uniqueOperacoes)
       setFilters(FILTERS_INICIAIS)
       setSelectedCard(null)
+      setStatusFilter('all')
+      setStatusCounts({ all: 0, delayed: 0, attention: 0, 'late-complete': 0, complete: 0 })
       setTela('dashboard')
     } finally {
       setFeedback('')
@@ -159,7 +163,32 @@ export default function App() {
     setUniqueOperacoes(result.uniqueOperacoes)
     setFilters(FILTERS_INICIAIS)
     setSelectedCard(null)
+    setStatusFilter('all')
+    setStatusCounts({ all: 0, delayed: 0, attention: 0, 'late-complete': 0, complete: 0 })
   }
+
+  const handleClearMonitoringData = useCallback(() => {
+    setProcessedData([])
+    setUniqueProjetos(new Set())
+    setUniqueLinhas(new Set())
+    setUniqueOperacoes(new Set())
+    setFilters(FILTERS_INICIAIS)
+    setSelectedCard(null)
+    setFileQueue([])
+    setStatusFilter('all')
+    setStatusCounts({ all: 0, delayed: 0, attention: 0, 'late-complete': 0, complete: 0 })
+  }, [])
+
+  const handleStatusFilterChange = useCallback(key => {
+    setStatusFilter(previous => (key === 'all' || previous === key ? 'all' : key))
+  }, [])
+
+  const handleStatusCountsChange = useCallback(counts => {
+    setStatusCounts(previous => {
+      const next = { ...previous, ...counts }
+      return Object.keys(next).every(key => next[key] === previous[key]) ? previous : next
+    })
+  }, [])
 
   const handleFilterChange = useCallback((field, value) => {
     setFilters(previous => ({ ...previous, [field]: value }))
@@ -177,7 +206,13 @@ export default function App() {
         </main>
       ) : (
         <>
-          <Cabecalho onHome={() => setTela('central')} />
+          <Cabecalho
+            onHome={() => setTela('central')}
+            showStatusKpis={tela === 'dashboard'}
+            statusCounts={statusCounts}
+            statusFilter={statusFilter}
+            onStatusFilterChange={handleStatusFilterChange}
+          />
           <main className="main-content">
             {tela === 'upload' && (
               <Inicio
@@ -199,6 +234,9 @@ export default function App() {
                 uniqueLinhas={uniqueLinhas}
                 uniqueOperacoes={uniqueOperacoes}
                 selectedCard={selectedCard}
+                statusFilter={statusFilter}
+                onStatusFilterChange={handleStatusFilterChange}
+                onStatusCountsChange={handleStatusCountsChange}
                 onSelectCard={setSelectedCard}
                 onCloseModal={() => setSelectedCard(null)}
               />
@@ -208,6 +246,8 @@ export default function App() {
               <BancoDeDados
                 onBack={() => setTela('central')}
                 onSendToDashboard={handleSendAdminToDashboard}
+                onClearMonitoringData={handleClearMonitoringData}
+                hasMonitoringData={processedData.length > 0}
               />
             )}
           </main>

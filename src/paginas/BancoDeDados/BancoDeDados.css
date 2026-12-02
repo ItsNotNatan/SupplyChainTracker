@@ -987,3 +987,54 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Área do Administrador simplificada — foco em carregar e confirmar as fontes. */
+.sct-admin-simple-page { max-width: 1500px; margin: 0 auto; }
+.sct-admin-simple-actions { flex-wrap: wrap; justify-content: flex-end; }
+.sct-admin-simple-intro {
+  display: flex; align-items: center; gap: .85rem; margin: .6rem 0 1rem;
+  padding: 1rem 1.1rem; border: 1px solid #dbeafe; border-radius: .75rem;
+  background: #f8fbff;
+}
+.sct-admin-simple-intro-icon {
+  display: grid; place-items: center; width: 2.7rem; height: 2.7rem; flex: 0 0 2.7rem;
+  border-radius: .65rem; background: #e0f2fe; color: #0369a1;
+}
+.sct-admin-simple-intro strong { color: #1e3a8a; font-size: .84rem; }
+.sct-admin-simple-intro p { margin: .2rem 0 0; color: #64748b; font-size: .75rem; line-height: 1.5; }
+.sct-admin-simple-summary {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; margin: 1rem 0;
+}
+.sct-admin-simple-stat {
+  display: flex; flex-direction: column; gap: .15rem; padding: .85rem 1rem;
+  border: 1px solid #e2e8f0; border-radius: .7rem; background: #fff;
+}
+.sct-admin-simple-stat strong { color: #0f172a; font-size: 1.35rem; line-height: 1.15; }
+.sct-admin-simple-stat span { color: #64748b; font-size: .7rem; font-weight: 650; }
+.sct-admin-source-overview {
+  padding: 1rem; border: 1px solid #e2e8f0; border-radius: .8rem; background: #fff;
+}
+.sct-admin-source-overview-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .8rem; }
+.sct-admin-source-overview-heading strong { color: #0f172a; font-size: .85rem; }
+.sct-admin-source-overview-heading p { margin: .15rem 0 0; color: #64748b; font-size: .7rem; }
+.sct-admin-loading-label { display: inline-flex; align-items: center; gap: .35rem; color: #64748b; font-size: .7rem; }
+.sct-admin-source-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; }
+.sct-admin-source-card { min-width: 0; display: flex; flex-direction: column; gap: .35rem; padding: .8rem; border: 1px solid #e2e8f0; border-radius: .65rem; background: #f8fafc; }
+.sct-admin-source-card.is-loaded { border-color: #bbf7d0; background: #f0fdf4; }
+.sct-admin-source-card-top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.sct-admin-source-card-top strong { min-width: 0; color: #1e293b; font-size: .76rem; }
+.sct-admin-source-card.is-loaded .sct-admin-source-card-top svg { flex: 0 0 auto; color: #15803d; }
+.sct-admin-source-pending-dot { width: .65rem; height: .65rem; flex: 0 0 .65rem; border: 1px solid #94a3b8; border-radius: 50%; background: #e2e8f0; }
+.sct-admin-source-state { color: #475569; font-size: .68rem; font-weight: 700; }
+.sct-admin-source-card small { overflow: hidden; color: #64748b; font-size: .62rem; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.sct-admin-simple-page .sct-admin-footer { margin-top: 1rem; }
+@media (max-width: 900px) {
+  .sct-admin-source-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sct-admin-simple-actions { width: 100%; }
+  .sct-admin-simple-actions > * { flex: 1 1 auto; }
+}
+@media (max-width: 600px) {
+  .sct-admin-simple-summary { grid-template-columns: 1fr; }
+  .sct-admin-source-grid { grid-template-columns: 1fr; }
+  .sct-admin-simple-intro { align-items: flex-start; }
+}

@@ -2,6 +2,7 @@
 import React from 'react'
 import { Eye, Settings, ArrowRight } from 'lucide-react'
 import './CentralOperacoes.css'
+import { BrandLogo } from '../../componentes/Cabecalho.jsx'
 
 export default function CentralOperacoes({ onOpenSupplyChain, onOpenDatabase }) {
   return (
@@ -24,7 +25,7 @@ export default function CentralOperacoes({ onOpenSupplyChain, onOpenDatabase }) 
 
       <div className="sct-home-hub-content">
         <header className="sct-home-hub-header">
-          <span className="sct-home-hub-wordmark" aria-label="COMAU">COMAU</span>
+          <BrandLogo className="sct-home-hub-logo" />
           <span className="sct-home-kicker">PLATAFORMA DE GESTÃO DA CADEIA DE SUPRIMENTOS</span>
 
           <h1 className="sct-home-greeting">

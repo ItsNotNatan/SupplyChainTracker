@@ -77,3 +77,23 @@ Depois de abrir a aplicação, carregue os quatro arquivos Excel recebidos. A pa
 - **Build Vite não executado**: as dependências do projeto não estavam instaladas neste ambiente e a tentativa de instalação não terminou. Portanto, não afirmo que `npm run build` foi aprovado; execute os comandos acima após instalar as dependências.
 
 > Os arquivos Excel não são copiados para este ZIP. Eles permanecem como fontes externas e devem ser carregados pela interface, evitando duplicar dados de negócio dentro do pacote de código.
+
+
+## Complemento — reunião de 01/12/2026
+
+- Logotipo COMAU: o cabeçalho e a página inicial agora priorizam `/logo-comau.png` caso o arquivo original seja fornecido; na ausência, usam o SVG de fallback incluído em `public/logo-comau.svg`.
+- Indicadores coloridos foram movidos para junto do botão Página inicial e permanecem clicáveis para filtrar o monitoramento. As dicas ao passar o mouse usam os textos definidos pelo Felipe.
+- Caixas de Engenharia, Comerciais, Construtivos e Manufatura agora recebem a cor de status, com texto e ícones alinhados no centro e dica em duas linhas.
+- A legenda foi corrigida para `Vermelho: Não realizado e Previsto > Planejado`; `Realizado vazio` deixa de ser usado como rótulo.
+- Os campos sem conteúdo são exibidos como `-`; `S. André` é normalizado para `Santo André`.
+- ID e descrição da transmissão receberam maior destaque.
+- Manufatura passou a exibir `Cronograma de acompanhamento`, com Montagem mecânica, Medição 3D, Bordo-máquina, Inspeção da qualidade e, por último, Entrega do dispositivo. Valores textuais são exibidos como informação, sem serem convertidos em datas.
+
+**Nota do logotipo:** a exportação recebida não continha o PNG original da COMAU; por isso o pacote inclui um SVG provisório e mantém a prioridade para o PNG original, caso você o tenha no projeto local.
+
+
+### Complemento — Administração simples (reunião de 01/12/2026)
+
+- A Área do Administrador foi simplificada para o fluxo de importação: selecionar os arquivos, conferir as fontes reconhecidas e atualizar o Monitoramento. A navegação detalhada por tabela, linha e coluna foi removida da tela principal.
+- Permanecem separadas as ações **Apagar Monitoramento** (preserva as planilhas importadas) e **Limpar base local** (remove as tabelas armazenadas no navegador).
+- O status da área administrativa mostra os arquivos carregados para Comerciais, Construtivos, Engenharia, Manufatura e Sourcing Plan.

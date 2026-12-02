@@ -40,15 +40,15 @@ export function cleanTr(value) {
 export function getTheme(status) {
   switch (status) {
     case 'Complete':
-      return { b: 'border-complete', bg: 'bg-complete', Icon: CheckCheck, t: 'Concluído no prazo', c: 'complete' }
+      return { b: 'border-complete', bg: 'bg-complete', Icon: CheckCheck, t: 'Verde escuro: Realizado <= Planejado', c: 'complete' }
     case 'Complete late':
-      return { b: 'border-complete-late', bg: 'bg-complete-late', Icon: Check, t: 'Concluído após o prazo', c: 'complete-late' }
+      return { b: 'border-complete-late', bg: 'bg-complete-late', Icon: Check, t: 'Verde claro: Realizado > Planejado', c: 'complete-late' }
     case 'On delayed':
-      return { b: 'border-delayed', bg: 'bg-delayed', Icon: AlertCircle, t: 'Atraso/Risco', c: 'delayed' }
+      return { b: 'border-delayed', bg: 'bg-delayed', Icon: AlertCircle, t: 'Vermelho: Não realizado e Previsto > Planejado', c: 'delayed' }
     case 'Ongoing':
-      return { b: 'border-ongoing', bg: 'bg-ongoing', Icon: Circle, t: 'Em andamento', c: 'ongoing' }
+      return { b: 'border-ongoing', bg: 'bg-ongoing', Icon: Circle, t: 'Amarelo: Previsto <= Hoje + 7 dias', c: 'ongoing' }
     default:
-      return { b: '', bg: '', Icon: Minus, t: 'Sem informação', c: 'empty' }
+      return { b: '', bg: '', Icon: Minus, t: 'Sem informação suficiente para classificar', c: 'empty' }
   }
 }
 
