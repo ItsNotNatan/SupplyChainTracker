@@ -27,9 +27,15 @@ function identifySource(fileName) {
   const name = normalize(fileName)
   if (name.includes('follow up comerciais') || name.includes('follow up comercial')) return { key: 'comerciais', label: 'Comerciais' }
   if (name.includes('construtivo')) return { key: 'construtivos', label: 'Construtivos' }
+
+  // Os arquivos BRB são os Sourcing Plans do projeto. Essa regra precisa vir
+  // antes de "main line" e "ncp", que também aparecem no nome desses arquivos.
+  if (name.startsWith('brb') || name.includes('sourcing plan') || name.includes('sourcingplan')) {
+    return { key: 'sourcing', label: 'Sourcing Plan' }
+  }
+
   if (name.includes('main line') || name.includes('ncp') || name.includes('brbcbbb42')) return { key: 'engenharia', label: 'Engenharia' }
   if (name.includes('pcp manufacturing') || name.includes('pcp manufatura')) return { key: 'manufatura', label: 'Manufatura' }
-  if (name.includes('sourcing plan') || name.includes('sourcingplan')) return { key: 'sourcing', label: 'Sourcing Plan' }
   return null
 }
 
@@ -81,8 +87,9 @@ function getSheetDefinitions(workbook, source) {
   }
 
   if (source.key === 'sourcing') {
-    const name = names.find(item => normalize(item).includes('sourcing plan')) || names.find(item => !/backup|bkp|copia/i.test(normalize(item)))
-    add(name, 'Sourcing Plan', 'principal', null)
+    // Para a hierarquia atual, usamos exclusivamente ELECT.SPLAN.
+    // A linha 11 contém os cabeçalhos e as linhas seguintes são os registros.
+    add(findSheet(names, ['ELECT.SPLAN']), 'Sourcing Plan — ELECT.SPLAN', 'principal', 11)
   }
 
   return output
@@ -177,8 +184,11 @@ function buildTable(workbook, file, source, definition) {
   }
 
   const sheetKey = normalize(definition.name).replace(/\s+/g, '-')
+  const fileKey = encodeURIComponent(String(file.name || '').replace(/\.[^.]+$/, '').trim().toLocaleLowerCase()) || 'arquivo'
   return {
-    id: `${source.key}__${sheetKey}`,
+    // Uma chave por arquivo/projeto impede que a importação de outro BRB
+    // sobrescreva os dados de um projeto já armazenado.
+    id: `${source.key}__${fileKey}__${sheetKey}`,
     sourceKey: source.key,
     sourceLabel: source.label,
     sourceName: file.name,
@@ -187,6 +197,8 @@ function buildTable(workbook, file, source, definition) {
     kind: definition.kind,
     importedAt: new Date().toISOString(),
     headerRow: range.s.r + headerIndex + 1,
+    rangeStartRow: range.s.r,
+    rangeStartColumn: range.s.c,
     columns,
     records,
     rawRows,
@@ -216,14 +228,29 @@ async function readSavedTables() {
   })
 }
 
-async function saveTables(tables) {
+async function saveTables(tables, replaceSourceNames = []) {
   if (!tables.length) return
   const db = await openDb()
+  const namesToReplace = new Set(replaceSourceNames.map(normalize))
+
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite')
-    tables.forEach(table => tx.objectStore(STORE).put(table))
+    const store = tx.objectStore(STORE)
+    const request = store.getAll()
+
+    request.onsuccess = () => {
+      // Se o mesmo arquivo era reconhecido anteriormente como Engenharia,
+      // remove também as tabelas antigas dele antes de salvar a versão BRB.
+      ;(request.result || []).forEach(saved => {
+        if (namesToReplace.has(normalize(saved.sourceName))) store.delete(saved.id)
+      })
+      tables.forEach(table => store.put(table))
+    }
+
+    request.onerror = () => tx.abort()
     tx.oncomplete = () => { db.close(); resolve() }
     tx.onerror = () => { db.close(); reject(tx.error || new Error('Falha ao salvar os dados localmente.')) }
+    tx.onabort = () => { db.close(); reject(tx.error || new Error('Falha ao atualizar as tabelas locais.')) }
   })
 }
 
@@ -406,7 +433,12 @@ export default function BancoDeDados({ onBack, onSendToDashboard, onClearMonitor
       return
     }
 
-    const merged = new Map(tables.map(table => [table.id, table]))
+    const importedFileNames = new Set(imported.map(table => normalize(table.sourceName)))
+    const merged = new Map(
+      tables
+        .filter(table => !importedFileNames.has(normalize(table.sourceName)))
+        .map(table => [table.id, table])
+    )
     imported.forEach(table => merged.set(table.id, table))
     const next = [...merged.values()].sort(
       (a, b) => a.sourceLabel.localeCompare(b.sourceLabel, 'pt-BR') ||
@@ -423,7 +455,7 @@ export default function BancoDeDados({ onBack, onSendToDashboard, onClearMonitor
     )
 
     try {
-      await saveTables(imported)
+      await saveTables(imported, imported.map(table => table.sourceName))
       setStorageWarning('')
     } catch (err) {
       setStorageWarning(`Dados carregados nesta sessão, mas não salvos para a próxima visita: ${err.message}`)

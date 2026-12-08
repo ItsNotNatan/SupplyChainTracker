@@ -1,4 +1,3 @@
-
 const SHEETS_INICIAL = {
   followUp: [],
   saturacao: [],
@@ -23,75 +22,51 @@ function normalizeSheetName(value) {
     .trim()
 }
 
+function getProjectNameFromFile(fileName) {
+  // O nome do projeto vem exclusivamente do nome do arquivo importado.
+  // Não removemos códigos, descrições ou sufixos existentes no nome.
+  return String(fileName ?? '').trim().replace(/\.[^.]+$/, '').trim()
+}
+
 /**
- * Retorna { sheets, importedTableCount } para que a interface possa informar
- * quantas tabelas reconhecidas foram encaminhadas ao processamento.
+ * Encaminha ao Monitoramento somente a aba ELECT.SPLAN dos arquivos BRB.
+ * Cada tabela preserva os metadados do arquivo para identificar o projeto e
+ * localizar corretamente o cabeçalho e as colunas originais do Excel.
  */
 export function montarPlanilhasDoAdministrador(tables = []) {
-  const sheets = {
-    ...SHEETS_INICIAL,
-    followUp: [],
-    saturacao: [],
-    bordomaquina: [],
-    sourcingPlans: [],
-    planejamento: [],
-    engenhariaMecanica: [],
-    engenhariaControls: [],
-    comerciaisSap: []
-  }
-
+  const sheets = { ...SHEETS_INICIAL }
   let importedTableCount = 0
   const missingOriginalRows = []
 
   for (const table of tables) {
-    const rows = table?.rawRows
     const source = normalizeSheetName(table?.sourceKey)
-    const sheetName = normalizeSheetName(table.sheetName)
-    const title = normalizeSheetName(table.title)
-    let target = null
+    const sheetName = normalizeSheetName(table?.sheetName)
 
-    if (source === 'comerciais') {
-      target = sheets.comerciaisSap
-    } else if (source === 'construtivos') {
-      if (sheetName.includes('saturacao') || title.includes('saturacao')) {
-        target = sheets.saturacao
-      } else if (sheetName.includes('follow up') || title.includes('follow up construtivos')) {
-        target = sheets.followUp
-      }
-    } else if (source === 'engenharia') {
-      if (sheetName === 'elect splan' || title.includes('eletrica')) {
-        target = sheets.engenhariaControls
-      } else if (sheetName === 'mech splan' || title.includes('mecanica')) {
-        target = sheets.engenhariaMecanica
-      }
-      // SPLAN.(SITEMFT) é uma aba de apoio e não era consumida pelo
-      // processador principal no fluxo tradicional de upload.
-    } else if (source === 'manufatura') {
-      if (
-        sheetName.includes('controle bordomaquina') ||
-        sheetName.includes('controle bordo maquina') ||
-        title.includes('controle bordomaquina') ||
-        title.includes('controle bordo maquina')
-      ) {
-        target = sheets.bordomaquina
-      } else if (sheetName.includes('transmissoes em planejamento') || title.includes('transmissoes em planejamento')) {
-        target = sheets.planejamento
-      }
-      // Controle de gargalo continua disponível para consulta no Administrador,
-      // mas não é consumido pelo processador da Visualização nesta versão.
-    } else if (source === 'sourcing') {
-      target = sheets.sourcingPlans
+    if (source !== 'sourcing' || sheetName !== 'elect splan') continue
+
+    const rows = table?.rawRows
+    const projectName = getProjectNameFromFile(table?.sourceName)
+
+    if (!Array.isArray(rows)) {
+      missingOriginalRows.push(table?.title || table?.sheetName || 'Tabela sem nome')
+      continue
     }
 
-    if (target) {
-      if (!Array.isArray(rows)) {
-        missingOriginalRows.push(table?.title || table?.sheetName || 'Tabela sem nome')
-        continue
-      }
-
-      target.push(rows)
-      importedTableCount += 1
+    if (!projectName) {
+      missingOriginalRows.push(table?.title || table?.sheetName || 'Arquivo sem nome')
+      continue
     }
+
+    sheets.sourcingPlans.push({
+      rows,
+      sourceName: table.sourceName,
+      projectName,
+      sheetName: table.sheetName,
+      headerRow: table.headerRow,
+      rangeStartRow: table.rangeStartRow ?? 0,
+      rangeStartColumn: table.rangeStartColumn ?? 0
+    })
+    importedTableCount += 1
   }
 
   return { sheets, importedTableCount, missingOriginalRows }

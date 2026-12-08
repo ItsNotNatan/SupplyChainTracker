@@ -143,6 +143,45 @@ function normalizeText(value) {
     .trim()
 }
 
+/**
+ * Separa o código da coluna OP. da ELECT.SPLAN em Linha e Operação.
+ * Exemplos: P01_OP.130 -> P01 / OP.130; SCA010 -> SCA / 010.
+ * Códigos OP/ST e códigos isolados (como P5) permanecem como operação.
+ */
+export function separarLinhaOperacaoElect(value) {
+  const original = String(unwrapCellValue(value) ?? '').trim().replace(/\s+/g, ' ')
+  if (!original) return { linha: '-', operacao: '' }
+
+  // OP420/425, ST 030, ST030 etc. são códigos de operação, não linhas.
+  if (/^(?:OP|ST)(?:$|[\d\s_-])/i.test(original)) {
+    return { linha: '-', operacao: original }
+  }
+
+  // Códigos com separador: P01_OP.130, P04-TETO, P1-LONGARINAS...,
+  // P1G_CB_CELL_175 e SCA 010. Palavras como TAB NAME/PART NUMBER não
+  // são divididas artificialmente em linha e operação.
+  const separated = original.match(/^([A-Za-z]{1,5}\d{1,3}[A-Za-z]?|[A-Za-z]{2,5})[\s_-]+(.+)$/)
+  if (separated && !/^(?:OP|ST)$/i.test(separated[1])) {
+    const prefix = separated[1]
+    const suffix = separated[2].trim()
+    const prefixHasLineNumber = /^[A-Za-z]{1,5}\d{1,3}[A-Za-z]?$/i.test(prefix)
+    const alphaLineWithNumericOperation = /^[A-Za-z]{2,5}$/.test(prefix) && /^\d/.test(suffix)
+
+    if (prefixHasLineNumber || alphaLineWithNumericOperation) {
+      return { linha: prefix, operacao: suffix }
+    }
+  }
+
+  // Código compacto sem separador: SCA010 -> SCA / 010.
+  const compact = original.match(/^([A-Za-z]{2,5})(\d{3,4})$/)
+  if (compact && !/^(?:OP|ST)$/i.test(compact[1])) {
+    return { linha: compact[1], operacao: compact[2] }
+  }
+
+  // Sem um prefixo de linha reconhecível, conservamos o código inteiro como OP.
+  return { linha: '-', operacao: original }
+}
+
 function hasValue(value) {
   const unwrapped = unwrapCellValue(value)
   return unwrapped !== undefined && unwrapped !== null && String(unwrapped).trim() !== ''
@@ -492,6 +531,47 @@ export function processarDados(sheets = {}) {
     return trMap.get(uid)
   }
 
+  function getOrCreateSourcingCard(project, line, operation, transmission) {
+    const projectValue = String(project ?? '').trim()
+    const lineValue = String(line ?? '-').trim() || '-'
+    const operationValue = String(operation ?? '').trim()
+    const transmissionValue = hasTransmissionId(transmission) ? cleanTr(transmission) : ''
+
+    if (!projectValue || !operationValue) return null
+
+    // A chave composta evita juntar transmissões iguais de operações ou
+    // projetos diferentes. O UID também diferencia cartões sem transmissão.
+    const identity = [projectValue, lineValue, operationValue, transmissionValue || '__sem_transmissao__']
+      .map(value => encodeURIComponent(normalizeIdentityPart(value, '__vazio__')))
+      .join('|')
+    const uid = `sourcing:${identity}`
+
+    if (!trMap.has(uid)) {
+      trMap.set(uid, {
+        id: transmissionValue || 'MATERIAIS DA OPERAÇÃO',
+        uid,
+        virtual: !transmissionValue,
+        cliente: 'N/A',
+        projeto: projectValue,
+        projetoWBS: '',
+        linha: lineValue,
+        linhaOp: lineValue,
+        operacao: operationValue,
+        descricao: 'S/ Descrição',
+        qtd: 1,
+        construtivo: null,
+        engenharia: createEngineeringStructure(),
+        manufatura: { estrategia: '', localMontagem: '', montagemMecanica: '', medicao3D: '', bordoMaquina: '', inspecaoQualidade: '', entregaDispositivo: EMPTY_TRIPLE(), marcos: {} },
+        riscoFornecedor: { saturacaoPerc: 0, nota: 'N/A' },
+        pcp: null,
+        materiais: { comerciais: [], construtivos: [] },
+        logisticaAdvanced: {}
+      })
+    }
+
+    return trMap.get(uid)
+  }
+
   // 1. Risco/saturação de fornecedores
   const saturationInfo = createHeaderInfo(safeSheets.saturacao)
   safeSheets.saturacao.slice(saturationInfo.dataStart).forEach(row => {
@@ -746,49 +826,63 @@ export function processarDados(sheets = {}) {
     })
   })
 
-  // 6. Sourcing Plan: classificação (coluna B) e transmissão (coluna M)
+  // 6. Sourcing Plan / ELECT.SPLAN:
+  // Projeto = nome do arquivo; OP = coluna C; transmissão = coluna M.
+  // A aba MECH.SPLAN e os demais arquivos de Follow-up não participam desta etapa.
   safeSheets.sourcingPlans.forEach(sourcingTable => {
-    const sourcingInfo = createHeaderInfo(sourcingTable)
-    sourcingTable.slice(sourcingInfo.dataStart).forEach(row => {
+    const rows = Array.isArray(sourcingTable) ? sourcingTable : sourcingTable?.rows
+    const projectName = String(sourcingTable?.projectName ?? '').trim()
+    if (!Array.isArray(rows) || !rows.length || !projectName) return
+
+    const rangeStartRow = Number(sourcingTable?.rangeStartRow ?? 0)
+    const rangeStartColumn = Number(sourcingTable?.rangeStartColumn ?? 0)
+    const headerRowNumber = Number(sourcingTable?.headerRow ?? 11)
+    const headerIndex = headerRowNumber - rangeStartRow - 1
+    const headerRow = rows[headerIndex]
+    if (!Array.isArray(headerRow)) return
+
+    const headers = headerRow.map(normalizeText)
+    const sourcingInfo = {
+      headers,
+      headerRow: headerIndex,
+      dataStart: headerIndex + 1
+    }
+
+    const materialTypeIndex = 1 - rangeStartColumn // coluna B
+    const operationIndex = 2 - rangeStartColumn // coluna C (OP.)
+    const transmissionIndex = 12 - rangeStartColumn // coluna M
+
+    if (materialTypeIndex < 0 || operationIndex < 0 || transmissionIndex < 0) return
+
+    rows.slice(sourcingInfo.dataStart).forEach(row => {
       if (!Array.isArray(row) || row.length === 0) return
-      const type = readField(row, sourcingInfo, ['classe', 'classificacao', 'tipo de material', 'tipo de item', 'tipo', 'category', 'class', 'material type', 'item type'], 1)
-      const transmission = cleanTr(readField(row, sourcingInfo, ['transmissao', 'id da transmissao', 'transmission'], 12))
-      // No Sourcing Plan, a dimensão Projeto também deve representar Cliente.
-      // Não usamos WBS nem um campo genérico Projeto para substituir essa regra.
-      const sourceClient = readField(
-        row,
-        sourcingInfo,
-        ['cliente', 'customer', 'client', 'nome do cliente', 'customer name', 'client name']
+
+      const rawOperation = row[operationIndex]
+      const parsedOperation = separarLinhaOperacaoElect(rawOperation)
+      const normalizedOperation = normalizeText(parsedOperation.operacao)
+      if (!parsedOperation.operacao || ['op', 'tab name', 'part number'].includes(normalizedOperation)) return
+
+      const rawTransmission = cleanTr(unwrapCellValue(row[transmissionIndex]))
+      // A coluna M pode conter observações multilinha (por exemplo, detalhes
+      // de serviços). Isso não é um identificador de transmissão.
+      const transmission = rawTransmission && !/[\r\n]/.test(rawTransmission) && rawTransmission.length <= 160
+        ? rawTransmission
+        : ''
+      const type = unwrapCellValue(row[materialTypeIndex])
+      const card = getOrCreateSourcingCard(
+        projectName,
+        parsedOperation.linha,
+        parsedOperation.operacao,
+        transmission
       )
-      const { linha: sourceLine, operacao: sourceOperation } = readLineAndOperation(row, sourcingInfo)
-
-      let card = null
-      if (hasTransmissionId(transmission)) {
-        card = getOrCreateCard(transmission)
-      } else {
-        card = getOrCreateVirtualCard(sourceClient, sourceLine, sourceOperation)
-      }
       if (!card) return
-
-      // O Follow-up tem prioridade para o Cliente; o Sourcing Plan complementa
-      // cartões sem esse dado e fornece Linha/OP quando possui colunas próprias.
-      if (hasValue(sourceClient) && !isPlaceholder(sourceClient)) {
-        if (isPlaceholder(card.cliente)) card.cliente = String(unwrapCellValue(sourceClient)).trim()
-        if (isPlaceholder(card.projeto)) card.projeto = String(unwrapCellValue(sourceClient)).trim()
-      }
-      if (hasValue(sourceLine) && !isPlaceholder(sourceLine) && isPlaceholder(card.linha)) {
-        card.linha = String(unwrapCellValue(sourceLine)).trim()
-        card.linhaOp = card.linha
-      }
-      // Uma coluna dedicada OP/Operação do Sourcing Plan tem prioridade sobre
-      // um valor combinado herdado do Follow-up; se não houver, usamos Linha/OP.
-      if (hasValue(sourceOperation) && !isPlaceholder(sourceOperation)) {
-        card.operacao = String(unwrapCellValue(sourceOperation)).trim()
-      }
 
       const material = createMaterial(row, sourcingInfo, type, card)
       if (!material) return
-      const target = material.tipo === 'Comercial' ? card.materiais.comerciais : card.materiais.construtivos
+
+      const target = material.tipo === 'Comercial'
+        ? card.materiais.comerciais
+        : card.materiais.construtivos
       addMaterialIfUnique(target, material)
     })
   })

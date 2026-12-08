@@ -785,7 +785,6 @@ function ManufacturingScheduleTable({ card }) {
           <thead>
             <tr>
               <th>Marco</th>
-              <th>Situação / informação</th>
               <th>Planejado</th>
               <th>Previsto</th>
               <th>Realizado</th>
@@ -797,7 +796,6 @@ function ManufacturingScheduleTable({ card }) {
               return (
                 <tr key={row.key}>
                   <th scope="row">{row.label}</th>
-                  <td>{formatInfoValue(row.value)}</td>
                   <td>{formatDate(dates.planejado) || '-'}</td>
                   <td>{formatDate(dates.previsto) || '-'}</td>
                   <td>{formatDate(dates.realizado) || '-'}</td>

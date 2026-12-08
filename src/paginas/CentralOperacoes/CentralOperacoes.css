@@ -317,3 +317,122 @@
   font-size: clamp(2.6rem, 7vh, 4.25rem); font-weight: 900;
   letter-spacing: -.09em; line-height: 1;
 }
+
+
+/* Ajuste de escala da tela inicial: layout mais compacto, mantendo a hierarquia visual. */
+.sct-wave-container {
+  height: min(42vh, 300px);
+  min-height: 165px;
+}
+
+.sct-home-hub-content {
+  width: min(100%, 1000px);
+  padding: clamp(1rem, 3vh, 2.15rem) clamp(.85rem, 3vw, 1.8rem) .8rem;
+}
+
+.sct-home-hub-header {
+  margin-bottom: clamp(1.1rem, 3vh, 1.9rem);
+}
+
+.sct-home-hub-logo {
+  max-width: min(170px, 48vw);
+  height: clamp(42px, 6vh, 60px);
+  margin-bottom: .85rem;
+}
+
+.sct-home-kicker {
+  margin-bottom: .4rem;
+  font-size: .58rem;
+  letter-spacing: .13em;
+}
+
+.sct-home-greeting {
+  font-size: clamp(1.4rem, 3.2vw, 2.15rem);
+}
+
+.sct-home-instructions {
+  max-width: 570px;
+  margin-top: .55rem;
+  font-size: clamp(.72rem, 1.3vw, .86rem);
+  line-height: 1.5;
+}
+
+.sct-home-hub-grid {
+  max-width: 840px;
+  gap: clamp(.8rem, 2vw, 1.2rem);
+}
+
+.sct-hub-card {
+  min-height: 255px;
+  padding: clamp(.95rem, 2vw, 1.35rem);
+  border-radius: 14px;
+}
+
+.sct-hub-card-topline {
+  min-height: 48px;
+  margin-bottom: .7rem;
+}
+
+.sct-hub-card-icon {
+  width: 48px;
+  height: 48px;
+  flex-basis: 48px;
+  border-radius: 12px;
+}
+
+.sct-hub-card-icon svg {
+  width: 29px;
+  height: 29px;
+}
+
+.sct-hub-card h2 {
+  margin-bottom: .42rem;
+  font-size: 1.08rem;
+}
+
+.sct-hub-card p {
+  min-height: 3.1rem;
+  font-size: .74rem;
+  line-height: 1.5;
+}
+
+.sct-area-tags {
+  gap: .32rem;
+  margin-top: .75rem;
+}
+
+.sct-area-tag {
+  padding: .24rem .48rem;
+  font-size: .57rem;
+}
+
+.sct-hub-card-action {
+  gap: .55rem;
+  padding-top: .9rem;
+  font-size: .74rem;
+}
+
+.sct-hub-card-action svg {
+  width: 16px;
+  height: 16px;
+}
+
+.sct-home-hub-footer {
+  margin-top: clamp(1rem, 2.6vh, 1.7rem);
+  font-size: .6rem;
+}
+
+@media (max-width: 680px) {
+  .sct-home-hub-content {
+    padding-top: 1.1rem;
+    padding-bottom: 1.1rem;
+  }
+
+  .sct-home-hub-header {
+    margin-bottom: 1.15rem;
+  }
+
+  .sct-hub-card {
+    min-height: 235px;
+  }
+}
