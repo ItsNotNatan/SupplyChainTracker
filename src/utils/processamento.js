@@ -24,7 +24,7 @@ const EXTRA_DATES = [
 ]
 
 // Entregáveis de Engenharia: as datas são lidas das colunas Plan/Prev/Real
-// quando esses campos existirem nas planilhas de Follow up ou PCP.
+// das abas MECH.SPLAN e ELECT.SPLAN. O PCP alimenta somente Manufatura.
 const ENGINEERING_DELIVERABLES = {
   mecanica: [
     { key: 'desenho3D', label: 'Desenho 3D', aliases: ['desenho 3d', 'projeto 3d'], valueAliases: ['desenho 3d', 'projeto 3d'] },
@@ -144,38 +144,63 @@ function normalizeText(value) {
 }
 
 /**
- * Separa o código da coluna OP. da ELECT.SPLAN em Linha e Operação.
- * Exemplos: P01_OP.130 -> P01 / OP.130; SCA010 -> SCA / 010.
- * Códigos OP/ST e códigos isolados (como P5) permanecem como operação.
+ * Separa os formatos reais encontrados nas colunas OP. dos BRBs.
+ *
+ * Exemplos:
+ * - SCA 010 / SCA010 -> SCA / 010
+ * - SCA 005 020 -> SCA / 005 020
+ * - SCA010T01 -> SCA / 010T01
+ * - 010_SCE_CELL -> SCE_CELL / 010
+ * - P01_OP.130 -> P01 / OP.130
+ *
+ * Códigos OP/ST continuam sendo operações, nunca nomes de linha.
+ * Quando o valor não permite uma separação segura, ele é preservado inteiro
+ * como operação e a linha fica "-".
  */
 export function separarLinhaOperacaoElect(value) {
   const original = String(unwrapCellValue(value) ?? '').trim().replace(/\s+/g, ' ')
   if (!original) return { linha: '-', operacao: '' }
 
-  // OP420/425, ST 030, ST030 etc. são códigos de operação, não linhas.
-  if (/^(?:OP|ST)(?:$|[\d\s_-])/i.test(original)) {
+  // OP420, OP.130, ST 030, ST030 etc. são códigos de operação.
+  if (/^(?:OP|ST)(?:$|[\d\s_.-])/i.test(original)) {
     return { linha: '-', operacao: original }
   }
 
-  // Códigos com separador: P01_OP.130, P04-TETO, P1-LONGARINAS...,
-  // P1G_CB_CELL_175 e SCA 010. Palavras como TAB NAME/PART NUMBER não
-  // são divididas artificialmente em linha e operação.
-  const separated = original.match(/^([A-Za-z]{1,5}\d{1,3}[A-Za-z]?|[A-Za-z]{2,5})[\s_-]+(.+)$/)
+  // Em códigos como 010_SCE_CELL, o número é a OP. e o sufixo alfabético
+  // identifica a linha/célula. Mantemos os underscores do nome da linha.
+  const numericFirst = original.match(/^(\d{2,4})_([A-Za-z][A-Za-z0-9_]+)$/)
+  if (numericFirst) {
+    return { linha: numericFirst[2], operacao: numericFirst[1] }
+  }
+
+  // Formato compacto: SCA010, SCA010T01, SCA010 - LASER, RESPOT010 etc.
+  // O restante após os dígitos permanece na operação para não perder detalhes.
+  const compact = original.match(/^([A-Za-z]{2,8})(\d{3,4})(.*)$/)
+  if (compact && !/^(?:OP|ST)$/i.test(compact[1])) {
+    return {
+      linha: compact[1],
+      operacao: `${compact[2]}${compact[3] || ''}`.trim()
+    }
+  }
+
+  // Formato separado: SCA 010, SCA-010, P01_OP.130, RESPOT-010/090...
+  const separated = original.match(/^([A-Za-z]{1,5}\d{1,3}[A-Za-z]?|[A-Za-z]{2,8})[\s_-]+(.+)$/)
   if (separated && !/^(?:OP|ST)$/i.test(separated[1])) {
     const prefix = separated[1]
     const suffix = separated[2].trim()
     const prefixHasLineNumber = /^[A-Za-z]{1,5}\d{1,3}[A-Za-z]?$/i.test(prefix)
-    const alphaLineWithNumericOperation = /^[A-Za-z]{2,5}$/.test(prefix) && /^\d/.test(suffix)
+    const alphaLineWithNumericOperation = /^[A-Za-z]{2,8}$/.test(prefix) && /^\d/.test(suffix)
 
     if (prefixHasLineNumber || alphaLineWithNumericOperation) {
       return { linha: prefix, operacao: suffix }
     }
   }
 
-  // Código compacto sem separador: SCA010 -> SCA / 010.
-  const compact = original.match(/^([A-Za-z]{2,5})(\d{3,4})$/)
-  if (compact && !/^(?:OP|ST)$/i.test(compact[1])) {
-    return { linha: compact[1], operacao: compact[2] }
+  // Um código formado apenas por letras (AUA, SCA, RESPOT, LASER etc.)
+  // identifica uma linha/célula, mas não contém uma OP numérica identificável.
+  // Não o transformamos artificialmente em operação.
+  if (/^[A-Za-z]{2,8}$/.test(original)) {
+    return { linha: original, operacao: '' }
   }
 
   // Sem um prefixo de linha reconhecível, conservamos o código inteiro como OP.
@@ -195,6 +220,27 @@ function isPlaceholder(value) {
 function hasTransmissionId(value) {
   const normalized = normalizeText(value)
   return Boolean(normalized) && !['-', 'n a', 'na', 'nao informado', 'sem transmissao', 'transmissao nao informada', 'eventual'].includes(normalized)
+}
+
+function looksLikeTransmissionId(value) {
+  const id = String(unwrapCellValue(value) ?? '').trim().replace(/\s+/g, ' ')
+  if (!hasTransmissionId(id) || id.length > 160 || /[\r\n]/.test(id)) return false
+
+  const normalized = normalizeText(id)
+  if (!normalized || /^(?:report|relatorio)(?:\s|$)/i.test(normalized)) return false
+
+  // Formatos observados nos BRBs enviados:
+  // 001_STL-XBP-BB49-...-001-2026
+  // MBB_BBB42-NCP_MAIN-LINE-0076-2026
+  // AUA_CELL_ELET_2026_7_16 / 010_SCE_CELL_2026_7_30
+  // PA_XBP_ML_TCM_002_00
+  return (
+    /^\d{3}[_-].*STL[_-]XBP[_-].+[_-]\d{3}[_-]20\d{2}$/i.test(id) ||
+    /^MBB_BBB\d+[-_]NCP_MAIN[-_]LINE[-_]\d{3,4}[-_]20\d{2}$/i.test(id) ||
+    /(?:^|[_-])20\d{2}[_-]\d{1,2}[_-]\d{1,2}$/i.test(id) ||
+    /(?:^|[_-])XBP(?:[_-]).*[_-]\d{3}[_-]\d{2}$/i.test(id)
+    || /^[A-Z0-9]+(?:[-_][A-Z0-9]+){2,}[-_]\d{3,4}[-_]20\d{2}$/i.test(id)
+  )
 }
 
 function normalizeIdentityPart(value, fallback) {
@@ -324,9 +370,22 @@ function readLineAndOperation(row, headerInfo, lineFallbackIndex = -1) {
     operationValue = row?.[combinedIndex]
   }
 
+  const explicitLine = hasValue(lineValue) && !isPlaceholder(lineValue)
+    ? String(unwrapCellValue(lineValue)).trim()
+    : ''
+  const rawOperation = hasValue(operationValue) && !isPlaceholder(operationValue)
+    ? String(unwrapCellValue(operationValue)).trim()
+    : ''
+
+  // "Linha / OP" é um único campo em Follow-up Construtivos. Separamos
+  // somente quando não existe uma coluna dedicada para a Linha.
+  if (combinedIndex >= 0 && !explicitLine && rawOperation) {
+    return separarLinhaOperacaoElect(rawOperation)
+  }
+
   return {
-    linha: hasValue(lineValue) && !isPlaceholder(lineValue) ? String(unwrapCellValue(lineValue)).trim() : '',
-    operacao: hasValue(operationValue) && !isPlaceholder(operationValue) ? String(unwrapCellValue(operationValue)).trim() : ''
+    linha: explicitLine,
+    operacao: rawOperation
   }
 }
 
@@ -387,7 +446,11 @@ function createMaterial(row, headerInfo, typeRaw, card) {
   const supplier = readField(row, headerInfo, ['fornecedor', 'supplier', 'vendor'])
   const releaseStatus = readField(row, headerInfo, ['status da liberacao', 'status liberacao', 'release status', 'liberacao status'])
   const rc = readField(row, headerInfo, ['numero da rc', 'n da rc', 'no da rc', 'rc', 'requisicao de compra'])
-  const po = readField(row, headerInfo, ['numero da po', 'n da po', 'no da po', 'po', 'pedido de compra'])
+  const sapId = readField(row, headerInfo, ['num sap id', 'numero sap id', 'sap id'], 18)
+  const po = readField(row, headerInfo, [
+    'numero da po', 'n da po', 'no da po', 'num o c', 'numero o c',
+    'o c', 'po', 'pedido de compra'
+  ])
 
   return {
     id: `${card.id}-${isConstructive ? 'construtivo' : 'comercial'}-${card.materiais.comerciais.length + card.materiais.construtivos.length + 1}`,
@@ -396,6 +459,7 @@ function createMaterial(row, headerInfo, typeRaw, card) {
     qtd: quantity ?? '',
     descricao: String(description ?? '').trim(),
     referencia: String(reference ?? '').trim(),
+    sapId: String(sapId ?? '').trim(),
     fabricante: String(manufacturer ?? '').trim(),
     fornecedor: String(supplier ?? (isConstructive ? card.construtivo?.fornecedor : '') ?? '').trim(),
     statusLiberacao: String(releaseStatus ?? '').trim(),
@@ -531,7 +595,7 @@ export function processarDados(sheets = {}) {
     return trMap.get(uid)
   }
 
-  function getOrCreateSourcingCard(project, line, operation, transmission) {
+  function getOrCreateSourcingCard(project, line, operation, transmission, projectWBS = '') {
     const projectValue = String(project ?? '').trim()
     const lineValue = String(line ?? '-').trim() || '-'
     const operationValue = String(operation ?? '').trim()
@@ -553,7 +617,7 @@ export function processarDados(sheets = {}) {
         virtual: !transmissionValue,
         cliente: 'N/A',
         projeto: projectValue,
-        projetoWBS: '',
+        projetoWBS: String(projectWBS ?? '').trim(),
         linha: lineValue,
         linhaOp: lineValue,
         operacao: operationValue,
@@ -572,6 +636,54 @@ export function processarDados(sheets = {}) {
     return trMap.get(uid)
   }
 
+
+  function findCardsByTransmission(transmission, projectWBS = '') {
+    const normalizedId = normalizeText(cleanTr(transmission))
+    if (!normalizedId) return []
+
+    const matches = Array.from(trMap.values()).filter(card => (
+      !card.virtual && normalizeText(card.id) === normalizedId
+    ))
+
+    const normalizedWbs = normalizeText(projectWBS)
+    if (normalizedWbs) {
+      return matches.filter(card => normalizeText(card.projetoWBS) === normalizedWbs)
+    }
+
+    return matches
+  }
+
+  // IDs encontrados exatamente nas fontes de acompanhamento podem validar
+  // formatos adicionais de transmissão do BRB, sem recorrer a aproximações.
+  const knownExternalTransmissionIds = new Set()
+  const constructiveIdInfo = createHeaderInfo(safeSheets.followUp)
+  safeSheets.followUp.slice(constructiveIdInfo.dataStart).forEach(row => {
+    const value = cleanTr(readField(row, constructiveIdInfo, ['transmissao', 'id da transmissao', 'transmission'], 4))
+    if (
+      hasTransmissionId(value) &&
+      value.length <= 160 &&
+      !/\s/.test(value) &&
+      !/^(?:report|relatorio)(?:[_-]|$)/i.test(value)
+    ) knownExternalTransmissionIds.add(normalizeText(value))
+  })
+  const manufacturingIdInfo = createHeaderInfo(safeSheets.bordomaquina)
+  safeSheets.bordomaquina.slice(manufacturingIdInfo.dataStart).forEach(row => {
+    const value = cleanTr(readField(row, manufacturingIdInfo, ['transmissao', 'id da transmissao', 'transmission'], 1))
+    if (
+      hasTransmissionId(value) &&
+      value.length <= 160 &&
+      !/\s/.test(value) &&
+      !/^(?:report|relatorio)(?:[_-]|$)/i.test(value)
+    ) knownExternalTransmissionIds.add(normalizeText(value))
+  })
+
+  const projectByWbs = new Map()
+  safeSheets.sourcingPlans.forEach(table => {
+    const wbs = normalizeText(table?.projectWBS)
+    const projectName = String(table?.projectName ?? '').trim()
+    if (wbs && projectName && !projectByWbs.has(wbs)) projectByWbs.set(wbs, projectName)
+  })
+
   // 1. Risco/saturação de fornecedores
   const saturationInfo = createHeaderInfo(safeSheets.saturacao)
   safeSheets.saturacao.slice(saturationInfo.dataStart).forEach(row => {
@@ -586,217 +698,266 @@ export function processarDados(sheets = {}) {
     })
   })
 
-  // 2. Bordo de Máquina / dados de manufatura
+  // 2. Sourcing Plan: ELECT.SPLAN + MECH.SPLAN constroem a hierarquia.
+  // Projeto vem do nome do arquivo; a coluna M só é usada como transmissão
+  // quando tem formato de ID conhecido ou corresponde exatamente a outra fonte.
+  safeSheets.sourcingPlans.forEach(sourcingTable => {
+    const rows = Array.isArray(sourcingTable) ? sourcingTable : sourcingTable?.rows
+    const projectName = String(sourcingTable?.projectName ?? '').trim()
+    const projectWBS = String(sourcingTable?.projectWBS ?? '').trim()
+    if (!Array.isArray(rows) || !rows.length || !projectName) return
+
+    const rangeStartRow = Number(sourcingTable?.rangeStartRow ?? 0)
+    const rangeStartColumn = Number(sourcingTable?.rangeStartColumn ?? 0)
+    const headerRowNumber = Number(sourcingTable?.headerRow ?? 11)
+    const headerIndex = headerRowNumber - rangeStartRow - 1
+    const headerRow = rows[headerIndex]
+    if (!Array.isArray(headerRow)) return
+
+    const sourcingInfo = {
+      headers: headerRow.map(normalizeText),
+      headerRow: headerIndex,
+      dataStart: headerIndex + 1
+    }
+
+    const materialTypeIndex = 1 - rangeStartColumn // B
+    const operationIndex = 2 - rangeStartColumn // C (OP.)
+    const transmissionIndex = 12 - rangeStartColumn // M
+
+    if (materialTypeIndex < 0 || operationIndex < 0 || transmissionIndex < 0) return
+
+    rows.slice(sourcingInfo.dataStart).forEach(row => {
+      if (!Array.isArray(row) || row.length === 0) return
+
+      const rawOperation = row[operationIndex]
+      const parsedOperation = separarLinhaOperacaoElect(rawOperation)
+      const normalizedOperation = normalizeText(parsedOperation.operacao)
+      if (['op', 'tab name', 'part number'].includes(normalizedOperation)) return
+
+      const rawTransmission = cleanTr(unwrapCellValue(row[transmissionIndex]))
+      const hasRawTransmission = hasValue(rawTransmission)
+      const transmissionKey = normalizeText(rawTransmission)
+      const transmissionIsKnown = looksLikeTransmissionId(rawTransmission) ||
+        (transmissionKey && knownExternalTransmissionIds.has(transmissionKey))
+
+      // A coluna M também contém títulos de documentos, relatórios e observações.
+      // Se estiver preenchida mas não for um ID reconhecível, não criamos cartão.
+      if (hasRawTransmission && !transmissionIsKnown) return
+
+      // Se existe transmissão mas a célula OP. contém só o nome da linha
+      // (ex.: AUA ou SCA), usamos '-' apenas como operação não informada.
+      const operationValue = hasValue(parsedOperation.operacao)
+        ? parsedOperation.operacao
+        : (transmissionIsKnown ? '-' : '')
+      if (!operationValue) return
+
+      const type = unwrapCellValue(row[materialTypeIndex])
+      const card = getOrCreateSourcingCard(
+        projectName,
+        parsedOperation.linha || '-',
+        operationValue,
+        transmissionIsKnown ? rawTransmission : '',
+        projectWBS
+      )
+      if (!card) return
+
+      const material = createMaterial(row, sourcingInfo, type, card)
+      if (!material) return
+
+      const target = material.tipo === 'Comercial'
+        ? card.materiais.comerciais
+        : card.materiais.construtivos
+      addMaterialIfUnique(target, material)
+    })
+  })
+
+
+  // 3. PCP / Controle Bordo-Máquina: somente complementa cartões do BRB.
+  // O PCP nunca cria uma transmissão e seus campos de engenharia não são
+  // usados para preencher a etapa Engenharia.
   const boardInfo = createHeaderInfo(safeSheets.bordomaquina)
   safeSheets.bordomaquina.slice(boardInfo.dataStart).forEach(row => {
     if (!Array.isArray(row) || row.length < 2) return
-    const transmission = cleanTr(readField(row, boardInfo, ['transmissao', 'id da transmissao', 'transmission'], 1))
-    if (!transmission || normalizeText(transmission).includes('transmissao')) return
 
-    const card = getOrCreateCard(transmission)
-    const operation = readField(row, boardInfo, ['operacao', 'operation'], 2)
-    if (hasValue(operation) && isPlaceholder(card.operacao)) card.operacao = String(operation).trim()
-    const assemblyLocation = readField(row, boardInfo, ['local de montagem', 'local montagem', 'assembly location'], 4)
-    if (hasValue(assemblyLocation)) card.manufatura.localMontagem = String(assemblyLocation).trim()
-    const priority = readField(row, boardInfo, ['prioridade', 'priority'], 5)
-    if (hasValue(priority)) card.manufatura.prioridade = String(priority).trim()
-
-    const deliveryDate = readDate(readField(row, boardInfo, ['data de entrega do dispositivo', 'entrega do dispositivo', 'data entrega', 'data'], 3))
-    const deliveryTriple = readDateTriple(row, boardInfo, ['entrega do dispositivo', 'entrega dispositivo', 'data entrega dispositivo', 'device delivery', 'delivery of device'])
-    if (!deliveryTriple.previsto && !deliveryTriple.planejado && !deliveryTriple.realizado) deliveryTriple.previsto = deliveryDate
-
-    const projectElectrical = readEngineeringValue(row, boardInfo, ['projeto eletrico', 'proj ele'], 6)
-    const projectTopographic = readEngineeringValue(row, boardInfo, ['topografico', 'projeto topografico', 'proj top'], 8)
-    const materialElectrical = readField(row, boardInfo, ['material eletrico', 'mat ele'], 9)
-    const materialPneumatic = readField(row, boardInfo, ['material pneumatica', 'material pneumatico', 'mat pneu'], 10)
-    const tests = readField(row, boardInfo, ['inspecao da qualidade', 'inspecao qualidade', 'status testes', 'testes'], 15)
-
-    const listMaterialsMechanical = readEngineeringValue(row, boardInfo, ['lista de materiais mecanicos', 'lista materiais mecanicos', 'bom mecanica'])
-    const listMaterialsControls = readEngineeringValue(row, boardInfo, ['lista de materiais de control', 'lista de materiais de controls', 'lista materiais controls', 'lista de materiais controls'])
-
-    card.pcp = {
-      dataEntrega: deliveryDate,
-      projEle: projectElectrical || '-',
-      projTop: projectTopographic || '-',
-      matEle: materialElectrical || '0',
-      matPneu: materialPneumatic || '0',
-      misc: readField(row, boardInfo, ['miscelaneas', 'misc'], 11) || '-',
-      placaAlum: readField(row, boardInfo, ['placa', 'placa aluminio', 'placa alum'], 12) || '-',
-      etiQ: readField(row, boardInfo, ['etiquetas', 'etiqueta', 'etiq'], 13) || '-',
-      qrCode: readField(row, boardInfo, ['qr code', 'qrcode', 'qr'], 14) || '-',
-      testes: tests || '-',
-      inspecaoQualidade: tests || '-',
-      obsPcp: readField(row, boardInfo, ['observacao', 'obs'], 16) || '',
-      listaMatMec: listMaterialsMechanical || 'Não mapeado',
-      listaMatControls: listMaterialsControls || 'Não mapeado',
-      listaIdent: readEngineeringValue(row, boardInfo, ['lista de identificacoes', 'lista identificacoes']) || 'Não mapeado',
-      layoutCalha: readEngineeringValue(row, boardInfo, ['layout de calhas', 'layout de calha', 'layout calha']) || 'Não mapeado',
-      montagemMecanica: readField(row, boardInfo, ['montagem mecanica', 'mechanical assembly'], -1) || '',
-      medicao3D: readField(row, boardInfo, ['medicao 3d', 'medicao tridimensional', '3d measurement'], -1) || '',
-      bordoMaquina: readField(row, boardInfo, ['bordo maquina', 'status bordo maquina'], -1) || 'Não mapeado',
-      entregaDispositivo: deliveryTriple
-    }
-
-    // Entregáveis de Controls: lê os dados do PCP Manufacturing.
-    ENGINEERING_DELIVERABLES.controls.forEach(config => {
-      const fallbackMap = {
-        projetoEletrico: card.pcp.projEle,
-        listaMateriaisControls: card.pcp.listaMatControls,
-        topografico: card.pcp.projTop,
-        listaIdentificacoes: card.pcp.listaIdent,
-        layoutCalhas: card.pcp.layoutCalha
-      }
-      mergeEngineeringDeliverable(
-        card.engenharia.controls,
-        config.key,
-        readEngineeringDeliverable(row, boardInfo, config, fallbackMap[config.key])
-      )
-    })
-
-    // A lista de materiais mecânicos também pode estar no PCP.
-    const pcpMechanicalList = readEngineeringDeliverable(
+    const transmission = cleanTr(readField(
       row,
       boardInfo,
-      ENGINEERING_DELIVERABLES.mecanica[2],
-      card.pcp.listaMatMec
-    )
-    mergeEngineeringDeliverable(card.engenharia.mecanica, 'listaMateriaisMecanicos', pcpMechanicalList)
+      ['transmissao', 'id da transmissao', 'transmission'],
+      1
+    ))
+    if (!hasTransmissionId(transmission)) return
 
-    card.manufatura.inspecaoQualidade = String(card.pcp.inspecaoQualidade || '').trim()
-    card.manufatura.montagemMecanica = String(card.pcp.montagemMecanica || '').trim()
-    card.manufatura.medicao3D = String(card.pcp.medicao3D || '').trim()
-    card.manufatura.bordoMaquina = String(card.pcp.bordoMaquina || '').trim()
-    card.manufatura.entregaDispositivo = deliveryTriple
-    card.manufatura.marcos = {
-      ...(card.manufatura.marcos || {}),
-      montagemMecanica: card.manufatura.montagemMecanica,
-      medicao3D: card.manufatura.medicao3D,
-      bordoMaquina: card.manufatura.bordoMaquina,
-      inspecaoQualidade: card.manufatura.inspecaoQualidade,
-      entregaDispositivo: deliveryTriple
+    const cards = findCardsByTransmission(transmission)
+    if (!cards.length) return
+
+    const operation = readField(row, boardInfo, ['operacao', 'operation'], 2)
+    const assemblyLocation = readField(row, boardInfo, ['local de montagem', 'local montagem', 'assembly location'], 4)
+    const priority = readField(row, boardInfo, ['prioridade', 'priority'], 5)
+    const deliveryDate = readDate(readField(
+      row,
+      boardInfo,
+      ['data de entrega do dispositivo', 'entrega do dispositivo', 'data de entrega', 'data entrega', 'data'],
+      3
+    ))
+    const deliveryTriple = readDateTriple(
+      row,
+      boardInfo,
+      ['entrega do dispositivo', 'entrega dispositivo', 'data entrega dispositivo', 'device delivery', 'delivery of device']
+    )
+    if (!deliveryTriple.previsto && !deliveryTriple.planejado && !deliveryTriple.realizado && deliveryDate) {
+      deliveryTriple.previsto = deliveryDate
     }
+
+    const assembly = readField(row, boardInfo, ['montagem mecanica', 'mechanical assembly'], -1)
+    const measurement3D = readField(row, boardInfo, ['medicao 3d', 'medicao tridimensional', '3d measurement'], -1)
+    const boardMachine = readField(row, boardInfo, ['bordo maquina', 'status bordo maquina'], -1)
+    const tests = readField(row, boardInfo, ['inspecao da qualidade', 'inspecao qualidade', 'status testes', 'testes'], 15)
+    const planningStatus = readField(row, boardInfo, ['status planejamento manufatura', 'status planejamento'], -1)
+    const strategy = readField(row, boardInfo, ['estrategia', 'make or buy', 'make buy'], -1)
+    const observation = readField(row, boardInfo, ['observacao', 'observacoes', 'obs'], 16)
+
+    cards.forEach(card => {
+      if (hasValue(operation) && isPlaceholder(card.operacao)) {
+        card.operacao = String(operation).trim()
+      }
+      if (hasValue(assemblyLocation)) card.manufatura.localMontagem = String(assemblyLocation).trim()
+      if (hasValue(priority)) card.manufatura.prioridade = String(priority).trim()
+      if (hasValue(strategy)) card.manufatura.estrategia = String(strategy).trim()
+      if (hasValue(assembly)) card.manufatura.montagemMecanica = String(assembly).trim()
+      if (hasValue(measurement3D)) card.manufatura.medicao3D = String(measurement3D).trim()
+      if (hasValue(boardMachine)) card.manufatura.bordoMaquina = String(boardMachine).trim()
+      if (hasValue(tests)) card.manufatura.inspecaoQualidade = String(tests).trim()
+      if (hasValue(planningStatus)) card.manufatura.statusPlanejamento = String(planningStatus).trim()
+      if (deliveryTriple.previsto || deliveryTriple.planejado || deliveryTriple.realizado) {
+        card.manufatura.entregaDispositivo = deliveryTriple
+      }
+
+      const hasPcpData = [
+        deliveryDate, tests, observation, assembly, measurement3D,
+        boardMachine, planningStatus, strategy, assemblyLocation, priority
+      ].some(hasValue)
+
+      if (hasPcpData) {
+        card.pcp = {
+          ...(card.pcp || {}),
+          dataEntrega: deliveryDate,
+          testes: hasValue(tests) ? String(tests).trim() : (card.pcp?.testes || ''),
+          obsPcp: hasValue(observation) ? String(observation).trim() : (card.pcp?.obsPcp || '')
+        }
+      }
+
+      card.manufatura.marcos = {
+        ...(card.manufatura.marcos || {}),
+        ...(hasValue(assembly) ? { montagemMecanica: card.manufatura.montagemMecanica } : {}),
+        ...(hasValue(measurement3D) ? { medicao3D: card.manufatura.medicao3D } : {}),
+        ...(hasValue(boardMachine) ? { bordoMaquina: card.manufatura.bordoMaquina } : {}),
+        ...(hasValue(tests) ? { inspecaoQualidade: card.manufatura.inspecaoQualidade } : {}),
+        ...(deliveryTriple.previsto || deliveryTriple.planejado || deliveryTriple.realizado
+          ? { entregaDispositivo: deliveryTriple }
+          : {})
+      }
+    })
   })
 
-  // 3. Follow-up: projeto, linha, estratégia e dados construtivos
+  // 4. Follow-up Construtivos: enriquece somente transmissões criadas pelo BRB.
+  // O Projeto continua sendo o nome do arquivo BRB; Cliente é armazenado à parte.
   const followInfo = createHeaderInfo(safeSheets.followUp)
   safeSheets.followUp.slice(followInfo.dataStart).forEach(row => {
     if (!Array.isArray(row) || row.length < 5) return
 
     const transmission = cleanTr(readField(row, followInfo, ['transmissao', 'id da transmissao', 'transmission'], 4))
-    // Regra definida: o nome do Projeto exibido vem da coluna Cliente.
-    // WBS permanece separado como identificador técnico e não substitui Cliente.
     const cliente = String(readField(row, followInfo, ['cliente', 'customer', 'client'], 0) ?? '').trim()
-    const wbs = String(readField(row, followInfo, ['wbs', 'estrutura analitica'], 1) ?? '').trim()
-    const projeto = hasValue(cliente) && !isPlaceholder(cliente) ? cliente : 'N/A'
+    const wbs = String(readField(row, followInfo, ['wbs', 'projeto wbs', 'estrutura analitica'], 1) ?? '').trim()
+    const projectName = projectByWbs.get(normalizeText(wbs)) || ''
     const { linha, operacao } = readLineAndOperation(row, followInfo, 2)
     const descricao = String(readField(row, followInfo, ['descricao', 'description', 'operation description'], 3) ?? '').trim()
     const fornecedorName = String(readField(row, followInfo, ['fornecedor', 'supplier', 'fabricante'], 11) ?? '').trim().toUpperCase()
     const risk = supRiscoMap.get(fornecedorName) || { saturacaoPerc: 0, nota: 'N/A' }
 
-    // Nunca cria cartão sem uma transmissão real ou sem as três dimensões
-    // necessárias para a transmissão virtual de materiais.
-    let card = null
-    if (hasTransmissionId(transmission)) {
-      card = getOrCreateCard(transmission)
-    } else if (projeto !== 'N/A' && hasValue(linha) && hasValue(operacao)) {
-      card = getOrCreateVirtualCard(projeto, linha, operacao)
-    }
-    if (!card) return
+    const matchingCards = findCardsByTransmission(transmission, wbs)
+    if (!matchingCards.length) return
 
-    if (hasValue(cliente) && !isPlaceholder(cliente)) card.cliente = cliente
-    if (!isPlaceholder(projeto)) card.projeto = projeto
-    if (hasValue(wbs) && !isPlaceholder(wbs)) card.projetoWBS = wbs
-    if (hasValue(linha) && !isPlaceholder(linha)) {
-      card.linha = linha
-      card.linhaOp = linha
-    }
-    if (hasValue(operacao) && !isPlaceholder(operacao)) card.operacao = operacao
-    card.descricao = descricao || card.descricao
-    card.qtd = readField(row, followInfo, ['quantidade', 'qtd', 'quantity'], 5) || card.qtd || 1
+    matchingCards.forEach(card => {
+      if (hasValue(cliente) && !isPlaceholder(cliente)) card.cliente = cliente
+      if (projectName) card.projeto = projectName
+      if (hasValue(wbs) && !isPlaceholder(wbs)) card.projetoWBS = wbs
 
-    const strategy = readField(row, followInfo, ['estrategia', 'make or buy', 'make buy'], 8)
-    if (hasValue(strategy)) card.manufatura.estrategia = String(strategy).trim()
+      // A hierarquia primária vem do BRB. Só completamos os campos quando
+      // a respectiva informação não foi preenchida no Sourcing Plan.
+      if (isPlaceholder(card.linha) && hasValue(linha) && !isPlaceholder(linha)) {
+        card.linha = linha
+        card.linhaOp = linha
+      }
+      if (isPlaceholder(card.operacao) && hasValue(operacao) && !isPlaceholder(operacao)) {
+        card.operacao = operacao
+      }
+      if ((isPlaceholder(card.descricao) || card.descricao === 'S/ Descrição') && descricao) {
+        card.descricao = descricao
+      }
+      card.qtd = readField(row, followInfo, ['quantidade', 'qtd', 'quantity'], 5) || card.qtd || 1
 
-    card.construtivo = {
-      rev: readField(row, followInfo, ['revisao', 'revision', 'rev'], 5) || '-',
-      makeBuy: strategy || '-',
-      fornecedor: fornecedorName || '-',
-      inicio: readDate(readField(row, followInfo, ['inicio', 'data inicio', 'start date'], 9)),
-      entregaForn: readDate(readField(row, followInfo, ['entrega fornecedor', 'data entrega fornecedor', 'entrega prevista'], 12)),
-      reprog: readDate(readField(row, followInfo, ['reprogramacao', 'data reprogramacao'], 14)),
-      entregaMfg: readDate(readField(row, followInfo, ['entrega manufatura', 'data entrega comau', 'entrega comau'], -1)),
-      statusSys: String(readField(row, followInfo, ['status', 'status sistema', 'status follow up'], 15) ?? '').trim(),
-      valorTot: readField(row, followInfo, ['valor total', 'valor ordem'], 16) || 0,
-      respFollow: readField(row, followInfo, ['responsavel follow up', 'resp follow', 'responsavel'], 18) || '-',
-      nf: readField(row, followInfo, ['nota fiscal', 'nf'], 19) || '-',
-      comercialResp: readField(row, followInfo, ['responsavel comercial', 'comprador'], 20) || '-',
-      status: readField(row, followInfo, ['status liberacao', 'status'], 21) || '-',
-      localEnt: readField(row, followInfo, ['local montagem', 'local entrega', 'local'], 22) || '-',
-      obs: readField(row, followInfo, ['observacao', 'observacoes', 'obs'], 7) || '',
-      des2D: readEngineeringValue(row, followInfo, ['desenho 2d', 'projeto 2d'], 24) || 'Não mapeado',
-      des3D: readEngineeringValue(row, followInfo, ['desenho 3d', 'projeto 3d'], 25) || 'Não mapeado',
-      dtNecessidade: readDate(readField(row, followInfo, ['data necessidade', 'dt necessidade'], 27)),
-      rc: String(readField(row, followInfo, ['numero da rc', 'n da rc', 'rc'], 35) ?? '').trim(),
-      dtRc: readDate(readField(row, followInfo, ['data rc', 'dt rc', 'emissao rc'], 36)),
-      oc: String(readField(row, followInfo, ['numero da po', 'n da po', 'po', 'oc'], 37) ?? '').trim(),
-      dtOc: readDate(readField(row, followInfo, ['data po', 'data pedido', 'dt po', 'dt oc'], 38))
-    }
+      const strategy = readField(row, followInfo, ['estrategia', 'make or buy', 'make buy'], 8)
+      if (hasValue(strategy)) card.manufatura.estrategia = String(strategy).trim()
 
-    // Entregáveis de Mecânica: mantém o valor já usado pelo Follow up e lê
-    // datas Planejado/Previsto/Realizado e links quando as colunas existirem.
-    ENGINEERING_DELIVERABLES.mecanica.forEach(config => {
-      const fallbackValue = config.key === 'desenho3D'
-        ? card.construtivo.des3D
-        : config.key === 'desenho2D'
-          ? card.construtivo.des2D
-          : (card.construtivo.listaMatMec || '')
-      mergeEngineeringDeliverable(
-        card.engenharia.mecanica,
-        config.key,
-        readEngineeringDeliverable(row, followInfo, config, fallbackValue)
-      )
+      card.construtivo = {
+        ...(card.construtivo || {}),
+        rev: readField(row, followInfo, ['revisao', 'revision', 'rev'], 5) || card.construtivo?.rev || '-',
+        makeBuy: strategy || card.construtivo?.makeBuy || '-',
+        fornecedor: fornecedorName || card.construtivo?.fornecedor || '-',
+        inicio: readDate(readField(row, followInfo, ['inicio', 'data inicio', 'start date'], 9)) || card.construtivo?.inicio || null,
+        entregaForn: readDate(readField(row, followInfo, ['entrega fornecedor', 'data entrega fornecedor', 'entrega prevista'], 12)) || card.construtivo?.entregaForn || null,
+        reprog: readDate(readField(row, followInfo, ['reprogramacao', 'data reprogramacao'], 14)) || card.construtivo?.reprog || null,
+        entregaMfg: readDate(readField(row, followInfo, ['entrega manufatura', 'data entrega comau', 'entrega comau'], -1)) || card.construtivo?.entregaMfg || null,
+        statusSys: String(readField(row, followInfo, ['status', 'status sistema', 'status follow up'], 15) ?? card.construtivo?.statusSys ?? '').trim(),
+        valorTot: readField(row, followInfo, ['valor total', 'valor ordem'], 16) ?? card.construtivo?.valorTot ?? 0,
+        respFollow: readField(row, followInfo, ['responsavel follow up', 'resp follow', 'responsavel'], 18) || card.construtivo?.respFollow || '-',
+        nf: readField(row, followInfo, ['nota fiscal', 'nf'], 19) || card.construtivo?.nf || '-',
+        comercialResp: readField(row, followInfo, ['responsavel comercial', 'comprador'], 20) || card.construtivo?.comercialResp || '-',
+        status: readField(row, followInfo, ['status liberacao', 'status'], 21) || card.construtivo?.status || '-',
+        localEnt: readField(row, followInfo, ['local montagem', 'local entrega', 'local'], 22) || card.construtivo?.localEnt || '-',
+        obs: readField(row, followInfo, ['observacao', 'observacoes', 'obs'], 7) || card.construtivo?.obs || '',
+        des2D: readEngineeringValue(row, followInfo, ['desenho 2d', 'projeto 2d'], 24) || card.construtivo?.des2D || 'Não mapeado',
+        des3D: readEngineeringValue(row, followInfo, ['desenho 3d', 'projeto 3d'], 25) || card.construtivo?.des3D || 'Não mapeado',
+        dtNecessidade: readDate(readField(row, followInfo, ['data necessidade', 'dt necessidade'], 27)) || card.construtivo?.dtNecessidade || null,
+        rc: String(readField(row, followInfo, ['numero da rc', 'n da rc', 'rc'], 35) ?? card.construtivo?.rc ?? '').trim(),
+        dtRc: readDate(readField(row, followInfo, ['data rc', 'dt rc', 'emissao rc'], 36)) || card.construtivo?.dtRc || null,
+        oc: String(readField(row, followInfo, ['numero da po', 'n da po', 'po', 'oc'], 37) ?? card.construtivo?.oc ?? '').trim(),
+        dtOc: readDate(readField(row, followInfo, ['data po', 'data pedido', 'dt po', 'dt oc'], 38)) || card.construtivo?.dtOc || null
+      }
+
+      // Este Follow-up alimenta Construtivos; Engenharia vem do BRB.
+      const mechanicalList = readEngineeringValue(row, followInfo, ['lista de materiais mecanicos', 'lista materiais mecanicos', 'bom mecanica'])
+      if (hasValue(mechanicalList)) card.construtivo.listaMatMec = mechanicalList
+
+      card.riscoFornecedor = risk
     })
-
-    card.riscoFornecedor = risk
-
-    const mechanicalList = readEngineeringValue(row, followInfo, ['lista de materiais mecanicos', 'lista materiais mecanicos', 'bom mecanica'])
-    if (hasValue(mechanicalList)) card.construtivo.listaMatMec = mechanicalList
-
-    const mechanicalAssembly = readField(row, followInfo, ['montagem mecanica', 'mechanical assembly'], -1)
-    if (hasValue(mechanicalAssembly)) card.manufatura.montagemMecanica = String(mechanicalAssembly).trim()
-
-    const measurement3D = readField(row, followInfo, ['medicao 3d', '3d measurement'], -1)
-    if (hasValue(measurement3D)) card.manufatura.medicao3D = String(measurement3D).trim()
   })
 
-  // 4. Transmissões em planejamento (PCP): cadastra transmissões previstas
-  // que ainda não aparecem no follow-up construtivo.
+  // 5. Transmissões em planejamento (PCP): somente complemento de cartões
+  // já existentes. Esta aba nunca cria cartões nem define projeto/hierarquia.
   safeSheets.planejamento.forEach(planningTable => {
     const planningInfo = createHeaderInfo(planningTable)
     planningTable.slice(planningInfo.dataStart).forEach(row => {
       if (!Array.isArray(row) || row.length < 3) return
       const transmission = cleanTr(readField(row, planningInfo, ['transmissao', 'transmission'], 2))
-      if (!hasTransmissionId(transmission)) return
-      const card = getOrCreateCard(transmission)
-      const wbs = readField(row, planningInfo, ['cc', 'centro de custo', 'projeto wbs'], 1)
-      if (hasValue(wbs)) {
-        card.projetoWBS = String(wbs).trim()
-        if (isPlaceholder(card.projeto)) card.projeto = String(wbs).trim()
-      }
-      const description = readField(row, planningInfo, ['descricao', 'description'], 3)
-      if (hasValue(description) && (isPlaceholder(card.descricao) || card.descricao === 'S/ Descrição')) card.descricao = String(description).trim()
+      const matchingCards = findCardsByTransmission(transmission)
+      if (!matchingCards.length) return
+
       const supplier = readField(row, planningInfo, ['fornecedor', 'supplier'], 5)
-      if (hasValue(supplier)) card.manufatura.fornecedorPlanejamento = String(supplier).trim()
       const expectedDelivery = readDate(readField(row, planningInfo, ['data de entrega prevista', 'entrega prevista'], 6))
-      if (expectedDelivery && !card.manufatura.entregaDispositivo.previsto) {
-        card.manufatura.entregaDispositivo = { ...card.manufatura.entregaDispositivo, previsto: expectedDelivery }
-      }
       const planningStatus = readField(row, planningInfo, ['status'], 4)
-      if (hasValue(planningStatus)) card.manufatura.statusPlanejamento = String(planningStatus).trim()
+
+      matchingCards.forEach(card => {
+        if (hasValue(supplier)) card.manufatura.fornecedorPlanejamento = String(supplier).trim()
+        if (expectedDelivery && !card.manufatura.entregaDispositivo.previsto) {
+          card.manufatura.entregaDispositivo = { ...card.manufatura.entregaDispositivo, previsto: expectedDelivery }
+        }
+        if (hasValue(planningStatus)) card.manufatura.statusPlanejamento = String(planningStatus).trim()
+      })
     })
   })
 
-  // 5. Follow-up Comercial SAP: indexa OC/SAP para enriquecimento somente quando
+  // 6. Follow-up Comercial SAP: indexa OC/SAP para enriquecimento somente quando
   // houver correspondência exata com o material do Sourcing Plan. Não replica
   // pedidos por todo o projeto usando apenas o prefixo do PEP.
   const commercialRows = []
@@ -805,11 +966,11 @@ export function processarDados(sheets = {}) {
     table.slice(commercialInfo.dataStart).forEach(row => {
       if (!Array.isArray(row) || row.length < 8) return
       const po = readField(row, commercialInfo, ['pedidos de compra', 'numero da po', 'po'], 2)
-      const reference = readField(row, commercialInfo, ['num sap', 'referencia', 'codigo'], 10)
-      if (!hasValue(po) && !hasValue(reference)) return
+      const sapId = readField(row, commercialInfo, ['num sap', 'numero sap', 'sap'], 10)
+      if (!hasValue(po) && !hasValue(sapId)) return
       commercialRows.push({
         po: String(po ?? '').trim(),
-        referencia: String(reference ?? '').trim(),
+        sapId: String(sapId ?? '').trim(),
         fornecedor: String(readField(row, commercialInfo, ['fornecedor', 'supplier'], 8) ?? '').trim(),
         fabricante: String(readField(row, commercialInfo, ['nome do fabricante', 'fabricante'], 9) ?? '').trim(),
         descricao: String(readField(row, commercialInfo, ['descricao do material', 'descricao', 'material'], 11) ?? '').trim(),
@@ -826,68 +987,7 @@ export function processarDados(sheets = {}) {
     })
   })
 
-  // 6. Sourcing Plan / ELECT.SPLAN:
-  // Projeto = nome do arquivo; OP = coluna C; transmissão = coluna M.
-  // A aba MECH.SPLAN e os demais arquivos de Follow-up não participam desta etapa.
-  safeSheets.sourcingPlans.forEach(sourcingTable => {
-    const rows = Array.isArray(sourcingTable) ? sourcingTable : sourcingTable?.rows
-    const projectName = String(sourcingTable?.projectName ?? '').trim()
-    if (!Array.isArray(rows) || !rows.length || !projectName) return
-
-    const rangeStartRow = Number(sourcingTable?.rangeStartRow ?? 0)
-    const rangeStartColumn = Number(sourcingTable?.rangeStartColumn ?? 0)
-    const headerRowNumber = Number(sourcingTable?.headerRow ?? 11)
-    const headerIndex = headerRowNumber - rangeStartRow - 1
-    const headerRow = rows[headerIndex]
-    if (!Array.isArray(headerRow)) return
-
-    const headers = headerRow.map(normalizeText)
-    const sourcingInfo = {
-      headers,
-      headerRow: headerIndex,
-      dataStart: headerIndex + 1
-    }
-
-    const materialTypeIndex = 1 - rangeStartColumn // coluna B
-    const operationIndex = 2 - rangeStartColumn // coluna C (OP.)
-    const transmissionIndex = 12 - rangeStartColumn // coluna M
-
-    if (materialTypeIndex < 0 || operationIndex < 0 || transmissionIndex < 0) return
-
-    rows.slice(sourcingInfo.dataStart).forEach(row => {
-      if (!Array.isArray(row) || row.length === 0) return
-
-      const rawOperation = row[operationIndex]
-      const parsedOperation = separarLinhaOperacaoElect(rawOperation)
-      const normalizedOperation = normalizeText(parsedOperation.operacao)
-      if (!parsedOperation.operacao || ['op', 'tab name', 'part number'].includes(normalizedOperation)) return
-
-      const rawTransmission = cleanTr(unwrapCellValue(row[transmissionIndex]))
-      // A coluna M pode conter observações multilinha (por exemplo, detalhes
-      // de serviços). Isso não é um identificador de transmissão.
-      const transmission = rawTransmission && !/[\r\n]/.test(rawTransmission) && rawTransmission.length <= 160
-        ? rawTransmission
-        : ''
-      const type = unwrapCellValue(row[materialTypeIndex])
-      const card = getOrCreateSourcingCard(
-        projectName,
-        parsedOperation.linha,
-        parsedOperation.operacao,
-        transmission
-      )
-      if (!card) return
-
-      const material = createMaterial(row, sourcingInfo, type, card)
-      if (!material) return
-
-      const target = material.tipo === 'Comercial'
-        ? card.materiais.comerciais
-        : card.materiais.construtivos
-      addMaterialIfUnique(target, material)
-    })
-  })
-
-  // 5. Abas legadas Comerciais/PRPO (mantidas como compatibilidade)
+  // 7. Abas legadas Comerciais/PRPO (mantidas como compatibilidade)
   const processLegacyCommercialSheet = (sheet) => {
     if (!Array.isArray(sheet) || sheet.length === 0) return
     const info = createHeaderInfo(sheet)
@@ -933,33 +1033,45 @@ export function processarDados(sheets = {}) {
   safeSheets.comerciais.forEach(processLegacyCommercialSheet)
   if (safeSheets.prpo.length) processLegacyCommercialSheet(safeSheets.prpo)
 
-  // Enriquecimento SAP apenas por referência/OC exatas; uma referência sem OC
-  // só é usada quando resulta em um único registro na fonte.
+  // Enriquecimento comercial por NUM SAP exato. Quando há mais de um
+  // pedido para o mesmo SAP, a OC exata é necessária para evitar associação ambígua.
   if (commercialRows.length) {
-    const byPoAndReference = new Map()
-    const byReference = new Map()
+    const bySapId = new Map()
     commercialRows.forEach(entry => {
-      const refKey = normalizeText(entry.referencia)
-      const poKey = normalizeText(entry.po)
-      if (refKey && poKey) byPoAndReference.set(`${poKey}|${refKey}`, entry)
-      if (refKey) {
-        const matches = byReference.get(refKey) || []
-        matches.push(entry)
-        byReference.set(refKey, matches)
-      }
+      const sapKey = normalizeText(entry.sapId)
+      if (!sapKey) return
+      const matches = bySapId.get(sapKey) || []
+      matches.push(entry)
+      bySapId.set(sapKey, matches)
     })
+
     trMap.forEach(card => {
       ;['comerciais', 'construtivos'].forEach(category => {
         card.materiais[category].forEach(material => {
-          const refKey = normalizeText(material.referencia)
+          const sapKey = normalizeText(material.sapId)
+          if (!sapKey) return
+
+          const matches = bySapId.get(sapKey) || []
+          if (!matches.length) return
+
           const poKey = normalizeText(material.po)
-          let entry = poKey && refKey ? byPoAndReference.get(`${poKey}|${refKey}`) : null
-          if (!entry && refKey && (byReference.get(refKey) || []).length === 1) entry = byReference.get(refKey)[0]
+          let entry = null
+
+          if (poKey) {
+            const poMatches = matches.filter(item => normalizeText(item.po) === poKey)
+            if (poMatches.length === 1) entry = poMatches[0]
+          }
+
+          // Sem OC, só aplicamos o dado quando o NUM SAP possui um único
+          // registro comercial, evitando cruzar pedidos distintos.
+          if (!entry && matches.length === 1) entry = matches[0]
           if (!entry) return
+
           material.fornecedor = entry.fornecedor || material.fornecedor
           material.fabricante = entry.fabricante || material.fabricante
           material.nf = entry.nf || material.nf || ''
-          material.sap = entry.referencia
+          material.sap = entry.sapId
+          material.po = material.po || entry.po
           material.qtdFornecida = entry.qtdFornecida
           material.qtdPendente = entry.qtdPendente
           material.dataEntregaPedido = entry.dataEntregaPedido
@@ -973,7 +1085,7 @@ export function processarDados(sheets = {}) {
     })
   }
 
-  // 7. Engenharia: somente associa linhas cujo identificador de transmissão
+  // 8. Engenharia: somente associa linhas cujo identificador de transmissão
   // coincide exatamente com um cartão já criado. O arquivo de Engenharia traz
   // códigos de OP/PEP e itens, mas não é seguro deduzir a transmissão pelo projeto.
   const processEngineeringTables = (tables, groupKey) => {
@@ -1003,7 +1115,7 @@ export function processarDados(sheets = {}) {
   processEngineeringTables(safeSheets.engenhariaMecanica, 'mecanica')
   processEngineeringTables(safeSheets.engenhariaControls, 'controls')
 
-  // 8. Fallback construtivo para transmissões que ainda não têm a linha do Sourcing Plan
+  // 9. Fallback construtivo para transmissões que ainda não têm a linha do Sourcing Plan
   trMap.forEach(card => {
     if (card.construtivo && card.materiais.construtivos.length === 0) {
       const constructive = card.construtivo

@@ -87,9 +87,10 @@ function getSheetDefinitions(workbook, source) {
   }
 
   if (source.key === 'sourcing') {
-    // Para a hierarquia atual, usamos exclusivamente ELECT.SPLAN.
-    // A linha 11 contém os cabeçalhos e as linhas seguintes são os registros.
+    // As duas abas do BRB compõem a hierarquia do projeto:
+    // ELECT.SPLAN e MECH.SPLAN possuem OP. na coluna C e transmissão na M.
     add(findSheet(names, ['ELECT.SPLAN']), 'Sourcing Plan — ELECT.SPLAN', 'principal', 11)
+    add(findSheet(names, ['MECH.SPLAN']), 'Sourcing Plan — MECH.SPLAN', 'principal', 11)
   }
 
   return output

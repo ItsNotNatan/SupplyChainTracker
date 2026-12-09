@@ -46,7 +46,7 @@ export default function App() {
 
     if (!importedTableCount) {
       throw new Error(
-        'Nenhuma aba ELECT.SPLAN foi encontrada. Importe pela Área do Administrador um arquivo BRB que contenha a aba ELECT.SPLAN.'
+        'Nenhuma aba ELECT.SPLAN ou MECH.SPLAN foi encontrada. Importe pela Área do Administrador um arquivo BRB que contenha ao menos uma dessas abas.'
       )
     }
 
@@ -54,7 +54,7 @@ export default function App() {
 
     if (!result.processedData.length) {
       throw new Error(
-        'A aba ELECT.SPLAN foi lida, mas não gerou cartões para o Monitoramento. Confira se as colunas C (OP.) e M (Transmissão) contêm dados e se o arquivo tem um nome válido.'
+        'As abas do BRB foram lidas, mas não geraram cartões para o Monitoramento. Confira as colunas C (OP.) e M (Transmissão), os identificadores e o nome do arquivo.'
       )
     }
 

@@ -1,4 +1,3 @@
-
 import { useMemo, useState, useEffect } from 'react'
 import {
   Filter,
@@ -193,6 +192,28 @@ function groupByProjectLineOperation(cards) {
     }))
 }
 
+/**
+ * Começa com toda a hierarquia recolhida para manter o Monitoramento compacto.
+ * As chaves seguem exatamente o mesmo padrão usado pelos botões de expansão.
+ */
+function getCollapsedHierarchyKeys(cards) {
+  const collapsed = new Set()
+
+  groupByProjectLineOperation(cards).forEach(project => {
+    collapsed.add(`p:${project.key}`)
+
+    project.lines.forEach(line => {
+      collapsed.add(`l:${project.key}:${line.key}`)
+
+      line.operations.forEach(operation => {
+        collapsed.add(`o:${project.key}:${line.key}:${operation.key}`)
+      })
+    })
+  })
+
+  return collapsed
+}
+
 export default function Visualizacao({
   processedData,
   filters,
@@ -209,8 +230,15 @@ export default function Visualizacao({
 }) {
   const [page, setPage] = useState(1)
   const [collapsedGroups, setCollapsedGroups] = useState(
-    () => new Set()
+    () => getCollapsedHierarchyKeys(processedData)
   )
+
+  // Sempre que uma nova importação substituir os dados, recomeça recolhido.
+  // Ao navegar para fora e voltar ao Monitoramento, o componente também
+  // inicializa novamente com todos os níveis compactados.
+  useEffect(() => {
+    setCollapsedGroups(getCollapsedHierarchyKeys(processedData))
+  }, [processedData])
 
   // =========================================================
   // FILTROS PRINCIPAIS
