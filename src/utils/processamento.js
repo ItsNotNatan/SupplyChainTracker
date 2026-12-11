@@ -144,67 +144,14 @@ function normalizeText(value) {
 }
 
 /**
- * Separa os formatos reais encontrados nas colunas OP. dos BRBs.
- *
- * Exemplos:
- * - SCA 010 / SCA010 -> SCA / 010
- * - SCA 005 020 -> SCA / 005 020
- * - SCA010T01 -> SCA / 010T01
- * - 010_SCE_CELL -> SCE_CELL / 010
- * - P01_OP.130 -> P01 / OP.130
- *
- * Códigos OP/ST continuam sendo operações, nunca nomes de linha.
- * Quando o valor não permite uma separação segura, ele é preservado inteiro
- * como operação e a linha fica "-".
+ * A coluna C (OP.) dos BRBs é, neste momento, exclusivamente a Operação.
+ * Não existe uma coluna independente para Linha. Por isso, não tentamos
+ * separar prefixos como AUA, SCA ou RESPOT: o valor completo de C é preservado
+ * como operação e a Linha fica sempre como "-" até a fonte ser atualizada.
  */
 export function separarLinhaOperacaoElect(value) {
-  const original = String(unwrapCellValue(value) ?? '').trim().replace(/\s+/g, ' ')
-  if (!original) return { linha: '-', operacao: '' }
-
-  // OP420, OP.130, ST 030, ST030 etc. são códigos de operação.
-  if (/^(?:OP|ST)(?:$|[\d\s_.-])/i.test(original)) {
-    return { linha: '-', operacao: original }
-  }
-
-  // Em códigos como 010_SCE_CELL, o número é a OP. e o sufixo alfabético
-  // identifica a linha/célula. Mantemos os underscores do nome da linha.
-  const numericFirst = original.match(/^(\d{2,4})_([A-Za-z][A-Za-z0-9_]+)$/)
-  if (numericFirst) {
-    return { linha: numericFirst[2], operacao: numericFirst[1] }
-  }
-
-  // Formato compacto: SCA010, SCA010T01, SCA010 - LASER, RESPOT010 etc.
-  // O restante após os dígitos permanece na operação para não perder detalhes.
-  const compact = original.match(/^([A-Za-z]{2,8})(\d{3,4})(.*)$/)
-  if (compact && !/^(?:OP|ST)$/i.test(compact[1])) {
-    return {
-      linha: compact[1],
-      operacao: `${compact[2]}${compact[3] || ''}`.trim()
-    }
-  }
-
-  // Formato separado: SCA 010, SCA-010, P01_OP.130, RESPOT-010/090...
-  const separated = original.match(/^([A-Za-z]{1,5}\d{1,3}[A-Za-z]?|[A-Za-z]{2,8})[\s_-]+(.+)$/)
-  if (separated && !/^(?:OP|ST)$/i.test(separated[1])) {
-    const prefix = separated[1]
-    const suffix = separated[2].trim()
-    const prefixHasLineNumber = /^[A-Za-z]{1,5}\d{1,3}[A-Za-z]?$/i.test(prefix)
-    const alphaLineWithNumericOperation = /^[A-Za-z]{2,8}$/.test(prefix) && /^\d/.test(suffix)
-
-    if (prefixHasLineNumber || alphaLineWithNumericOperation) {
-      return { linha: prefix, operacao: suffix }
-    }
-  }
-
-  // Um código formado apenas por letras (AUA, SCA, RESPOT, LASER etc.)
-  // identifica uma linha/célula, mas não contém uma OP numérica identificável.
-  // Não o transformamos artificialmente em operação.
-  if (/^[A-Za-z]{2,8}$/.test(original)) {
-    return { linha: original, operacao: '' }
-  }
-
-  // Sem um prefixo de linha reconhecível, conservamos o código inteiro como OP.
-  return { linha: '-', operacao: original }
+  const operacao = String(unwrapCellValue(value) ?? '').trim().replace(/\s+/g, ' ')
+  return { linha: '-', operacao }
 }
 
 function hasValue(value) {
@@ -341,52 +288,30 @@ function findCombinedLineOperationColumn(headers = []) {
   return headers.findIndex(isCombinedLineOperationHeader)
 }
 
-function findDedicatedLineColumn(headers = []) {
-  return headers.findIndex(header => {
-    const normalized = normalizeText(header)
-    const hasLineToken = normalized.split(' ').some(token => token === 'linha' || token === 'line')
-    return hasLineToken && !isCombinedLineOperationHeader(normalized)
-  })
-}
-
-function readLineAndOperation(row, headerInfo, lineFallbackIndex = -1) {
+function readLineAndOperation(row, headerInfo, operationFallbackIndex = -1) {
   const headers = headerInfo?.headers ?? []
   const combinedIndex = findCombinedLineOperationColumn(headers)
-  const lineIndex = findDedicatedLineColumn(headers)
   const operationIndex = findColumn(
     headers,
     ['codigo da operacao', 'codigo operacao', 'operacao', 'operation code', 'operation', 'codigo da op', 'op code', 'operação', 'ops', 'op'],
     ['linha op', 'line op', 'linha de operacao', 'line of operation', 'op da linha', 'op of line']
   )
 
-  let lineValue = lineIndex >= 0 ? row?.[lineIndex] : null
-  // O fallback posicional só é permitido quando não existe uma coluna combinada.
-  if (!hasValue(lineValue) && combinedIndex < 0 && lineFallbackIndex >= 0) {
-    lineValue = row?.[lineFallbackIndex]
-  }
-
+  // Neste momento não há coluna de Linha. O campo combinado "Linha / OP"
+  // e a coluna C indicada como fallback são lidos somente como Operação.
   let operationValue = operationIndex >= 0 ? row?.[operationIndex] : null
   if (!hasValue(operationValue) && combinedIndex >= 0) {
     operationValue = row?.[combinedIndex]
   }
+  if (!hasValue(operationValue) && operationFallbackIndex >= 0) {
+    operationValue = row?.[operationFallbackIndex]
+  }
 
-  const explicitLine = hasValue(lineValue) && !isPlaceholder(lineValue)
-    ? String(unwrapCellValue(lineValue)).trim()
-    : ''
   const rawOperation = hasValue(operationValue) && !isPlaceholder(operationValue)
-    ? String(unwrapCellValue(operationValue)).trim()
+    ? String(unwrapCellValue(operationValue)).trim().replace(/\s+/g, ' ')
     : ''
 
-  // "Linha / OP" é um único campo em Follow-up Construtivos. Separamos
-  // somente quando não existe uma coluna dedicada para a Linha.
-  if (combinedIndex >= 0 && !explicitLine && rawOperation) {
-    return separarLinhaOperacaoElect(rawOperation)
-  }
-
-  return {
-    linha: explicitLine,
-    operacao: rawOperation
-  }
+  return { linha: '-', operacao: rawOperation }
 }
 
 function readDate(value) {
@@ -539,8 +464,8 @@ export function processarDados(sheets = {}) {
         cliente: 'N/A',
         projeto: 'N/A',
         projetoWBS: 'N/A',
-        linha: 'N/A',
-        linhaOp: 'N/A',
+        linha: '-',
+        linhaOp: '-',
         operacao: 'N/A',
         descricao: 'S/ Descrição',
         qtd: 1,
@@ -558,9 +483,9 @@ export function processarDados(sheets = {}) {
 
   function getOrCreateVirtualCard(project, line, operation) {
     const projectValue = String(project ?? '').trim()
-    const lineValue = String(line ?? '').trim()
+    const lineValue = '-'
     const operationValue = String(operation ?? '').trim()
-    if (![projectValue, lineValue, operationValue].every(value => value && !isPlaceholder(value))) return null
+    if (!projectValue || isPlaceholder(projectValue) || !operationValue || isPlaceholder(operationValue)) return null
 
     // O nome exibido é o mesmo em todos os cartões virtuais. A identidade
     // é composta pelas três dimensões normalizadas, sem usar esse nome como chave.
@@ -597,7 +522,7 @@ export function processarDados(sheets = {}) {
 
   function getOrCreateSourcingCard(project, line, operation, transmission, projectWBS = '') {
     const projectValue = String(project ?? '').trim()
-    const lineValue = String(line ?? '-').trim() || '-'
+    const lineValue = '-'
     const operationValue = String(operation ?? '').trim()
     const transmissionValue = hasTransmissionId(transmission) ? cleanTr(transmission) : ''
 
@@ -698,7 +623,7 @@ export function processarDados(sheets = {}) {
     })
   })
 
-  // 2. Sourcing Plan: ELECT.SPLAN + MECH.SPLAN constroem a hierarquia.
+  // 2. Sourcing Plan: ELECT.SPLAN + MECH.SPLAN constroem projeto, operação e transmissão.
   // Projeto vem do nome do arquivo; a coluna M só é usada como transmissão
   // quando tem formato de ID conhecido ou corresponde exatamente a outra fonte.
   safeSheets.sourcingPlans.forEach(sourcingTable => {
@@ -744,8 +669,8 @@ export function processarDados(sheets = {}) {
       // Se estiver preenchida mas não for um ID reconhecível, não criamos cartão.
       if (hasRawTransmission && !transmissionIsKnown) return
 
-      // Se existe transmissão mas a célula OP. contém só o nome da linha
-      // (ex.: AUA ou SCA), usamos '-' apenas como operação não informada.
+      // A coluna C inteira é a Operação. Se estiver vazia, só usamos '-'
+      // quando existe um ID de transmissão válido para não descartar o cartão.
       const operationValue = hasValue(parsedOperation.operacao)
         ? parsedOperation.operacao
         : (transmissionIsKnown ? '-' : '')
@@ -754,7 +679,7 @@ export function processarDados(sheets = {}) {
       const type = unwrapCellValue(row[materialTypeIndex])
       const card = getOrCreateSourcingCard(
         projectName,
-        parsedOperation.linha || '-',
+        '-',
         operationValue,
         transmissionIsKnown ? rawTransmission : '',
         projectWBS
@@ -869,7 +794,7 @@ export function processarDados(sheets = {}) {
     const cliente = String(readField(row, followInfo, ['cliente', 'customer', 'client'], 0) ?? '').trim()
     const wbs = String(readField(row, followInfo, ['wbs', 'projeto wbs', 'estrutura analitica'], 1) ?? '').trim()
     const projectName = projectByWbs.get(normalizeText(wbs)) || ''
-    const { linha, operacao } = readLineAndOperation(row, followInfo, 2)
+    const { operacao } = readLineAndOperation(row, followInfo, 2)
     const descricao = String(readField(row, followInfo, ['descricao', 'description', 'operation description'], 3) ?? '').trim()
     const fornecedorName = String(readField(row, followInfo, ['fornecedor', 'supplier', 'fabricante'], 11) ?? '').trim().toUpperCase()
     const risk = supRiscoMap.get(fornecedorName) || { saturacaoPerc: 0, nota: 'N/A' }
@@ -882,12 +807,10 @@ export function processarDados(sheets = {}) {
       if (projectName) card.projeto = projectName
       if (hasValue(wbs) && !isPlaceholder(wbs)) card.projetoWBS = wbs
 
-      // A hierarquia primária vem do BRB. Só completamos os campos quando
-      // a respectiva informação não foi preenchida no Sourcing Plan.
-      if (isPlaceholder(card.linha) && hasValue(linha) && !isPlaceholder(linha)) {
-        card.linha = linha
-        card.linhaOp = linha
-      }
+      // A Linha permanece "-" até que exista uma coluna própria na fonte.
+      // O Follow-up Construtivo pode complementar somente a Operação, se vazia.
+      card.linha = '-'
+      card.linhaOp = '-'
       if (isPlaceholder(card.operacao) && hasValue(operacao) && !isPlaceholder(operacao)) {
         card.operacao = operacao
       }
@@ -1144,6 +1067,10 @@ export function processarDados(sheets = {}) {
 
   // 7. Status individuais das quatro classes (não existe status global)
   const processedData = Array.from(trMap.values()).map(card => {
+    // Regra atual: ainda não há coluna de Linha. Todos os cartões exibem '-'.
+    card.linha = '-'
+    card.linhaOp = '-'
+
     const mechanicalStatus = statusFromValues([
       card.construtivo?.des2D,
       card.construtivo?.des3D,
