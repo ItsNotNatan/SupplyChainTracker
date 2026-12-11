@@ -43,7 +43,7 @@ const ENGINEERING_DELIVERABLES = {
 const ENGINEERING_EMPTY_TRIPLE = () => ({ planejado: null, previsto: null, realizado: null })
 
 function createEmptyEngineeringDeliverable() {
-  return { valor: '', datas: ENGINEERING_EMPTY_TRIPLE(), link: '' }
+  return { valor: '', datas: ENGINEERING_EMPTY_TRIPLE(), link: '', links: [] }
 }
 
 function createEngineeringStructure() {
@@ -111,12 +111,38 @@ function mergeEngineeringDeliverable(target, key, incoming) {
     previsto: incomingDates.previsto || previousDates.previsto || null,
     realizado: incomingDates.realizado || previousDates.realizado || null
   }
+  const mergedLinks = Array.from(new Set([
+    ...(Array.isArray(previous.links) ? previous.links : []),
+    previous.link,
+    ...(Array.isArray(incoming?.links) ? incoming.links : []),
+    incoming?.link
+  ].map(normalizeEngineeringLink).filter(Boolean)))
 
   target[key] = {
     valor: hasValue(incoming?.valor) && !isPlaceholder(incoming.valor) ? incoming.valor : previous.valor,
     datas: mergedDates,
-    link: incoming?.link || previous.link || ''
+    link: mergedLinks[0] || '',
+    links: mergedLinks
   }
+}
+
+function addEngineeringLink(target, key, rawLink) {
+  const link = normalizeEngineeringLink(rawLink)
+  if (!link) return false
+
+  const previous = target[key] || createEmptyEngineeringDeliverable()
+  const links = Array.from(new Set([
+    ...(Array.isArray(previous.links) ? previous.links : []),
+    previous.link,
+    link
+  ].map(normalizeEngineeringLink).filter(Boolean)))
+
+  target[key] = {
+    ...previous,
+    link: links[0] || link,
+    links
+  }
+  return true
 }
 
 function readEngineeringDeliverable(row, headerInfo, config, fallbackValue = '') {
@@ -150,7 +176,7 @@ function normalizeText(value) {
  * como operação e a Linha fica sempre como "-" até a fonte ser atualizada.
  */
 export function separarLinhaOperacaoElect(value) {
-  const operacao = String(unwrapCellValue(value) ?? '').trim().replace(/\s+/g, ' ')
+  const operacao = String(unwrapCellValue(value) ?? '').trim()
   return { linha: '-', operacao }
 }
 
@@ -191,8 +217,11 @@ function looksLikeTransmissionId(value) {
 }
 
 function normalizeIdentityPart(value, fallback) {
-  const normalized = normalizeText(value)
-  return normalized || fallback
+  // A chave de agrupamento preserva pontuação, maiúsculas/minúsculas e zeros.
+  // A normalização textual continua sendo usada para buscas, não para fundir
+  // operações diferentes que apenas se parecem depois de remover caracteres.
+  const original = String(unwrapCellValue(value) ?? '').trim()
+  return original || fallback
 }
 
 function createHeaderInfo(rows = [], maxScanRows = 8) {
@@ -337,7 +366,7 @@ function readDateTriple(row, headerInfo, milestoneAliases) {
   return result
 }
 
-function createMaterial(row, headerInfo, typeRaw, card) {
+function createMaterial(row, headerInfo, typeRaw, card, sourceMeta = {}) {
   const typeText = normalizeText(typeRaw)
   const tagRaw = readField(row, headerInfo, ['tag', 'etiqueta', 'marcador', 'status de antecipacao', 'antecipacao'], -1)
   const tagText = normalizeText(tagRaw)
@@ -347,12 +376,19 @@ function createMaterial(row, headerInfo, typeRaw, card) {
     ? (classificationText.includes('ja antecipado') ? 'Já antecipado' : 'Antecipação')
     : null
 
-  // A antecipação sempre prevalece: mesmo que a coluna de classe esteja como
-  // Construtivo, os itens Antecipação/Já antecipado pertencem a Comerciais.
+  // A antecipação prevalece sobre a classificação original.
   const isConstructive = !isAnticipated && (typeText.includes('construt') || typeText.includes('construct') || typeText.includes('custom'))
   const isCommercial = isAnticipated || typeText.includes('comercial') || typeText.includes('commercial')
+  const tipo = isConstructive
+    ? 'Construtivo'
+    : isCommercial
+      ? 'Comercial'
+      : 'Não classificado'
 
-  if (!isConstructive && !isCommercial) return null
+  // No leiaute BRB utilizado atualmente, estas são as posições originais.
+  // O índice é ajustado caso a tabela tenha sido importada começando em outra coluna.
+  const columnOffset = Number(sourceMeta.columnOffset ?? 0)
+  const excelColumnIndex = columnNumber => columnNumber - 1 - columnOffset
 
   const dates = {}
   MILESTONES.forEach(milestone => {
@@ -364,22 +400,29 @@ function createMaterial(row, headerInfo, typeRaw, card) {
     complementaryDates[extra.key] = readDateTriple(row, headerInfo, extra.aliases)
   })
 
-  const quantity = readField(row, headerInfo, ['quantidade', 'qtd', 'quantity', 'qty'])
-  const description = readField(row, headerInfo, ['descricao', 'description', 'material', 'item'])
-  const reference = readField(row, headerInfo, ['referencia', 'reference', 'part number', 'part no', 'pn', 'ref', 'codigo', 'material code'])
-  const manufacturer = readField(row, headerInfo, ['fabricante', 'manufacturer', 'marca', 'brand'])
+  const quantity = readField(row, headerInfo, ['quantidade', 'qtd', 'qtde', 'quantity', 'qty'], excelColumnIndex(4))
+  const description = readField(row, headerInfo, ['descricao', 'description', 'material', 'item'], excelColumnIndex(6))
+  const reference = readField(row, headerInfo, ['referencia', 'reference', 'part number', 'part no', 'pn', 'ref', 'codigo', 'material code'], excelColumnIndex(7))
+  const manufacturer = readField(row, headerInfo, ['fabricante', 'manufacturer', 'marca', 'brand'], excelColumnIndex(8))
   const supplier = readField(row, headerInfo, ['fornecedor', 'supplier', 'vendor'])
-  const releaseStatus = readField(row, headerInfo, ['status da liberacao', 'status liberacao', 'release status', 'liberacao status'])
+  const releaseStatus = readField(row, headerInfo, ['status da liberacao', 'status liberacao', 'release status', 'liberacao status'], excelColumnIndex(18))
   const rc = readField(row, headerInfo, ['numero da rc', 'n da rc', 'no da rc', 'rc', 'requisicao de compra'])
-  const sapId = readField(row, headerInfo, ['num sap id', 'numero sap id', 'sap id'], 18)
+  const sapId = readField(row, headerInfo, ['num sap id', 'numero sap id', 'sap id'], excelColumnIndex(19))
   const po = readField(row, headerInfo, [
     'numero da po', 'n da po', 'no da po', 'num o c', 'numero o c',
     'o c', 'po', 'pedido de compra'
-  ])
+  ], excelColumnIndex(38))
+
+  const rawValues = Array.isArray(sourceMeta.rawValues)
+    ? sourceMeta.rawValues
+    : row.slice()
+
+  const materialId = sourceMeta.materialId || `${card.uid || card.id}-material-${sourceMeta.excelRow ?? (card.materiais.comerciais.length + card.materiais.construtivos.length + card.materiais.naoClassificados.length + 1)}`
 
   return {
-    id: `${card.id}-${isConstructive ? 'construtivo' : 'comercial'}-${card.materiais.comerciais.length + card.materiais.construtivos.length + 1}`,
-    tipo: isConstructive ? 'Construtivo' : 'Comercial',
+    id: materialId,
+    tipo,
+    tipoOriginal: String(unwrapCellValue(typeRaw) ?? '').trim(),
     tag: anticipatedTag,
     qtd: quantity ?? '',
     descricao: String(description ?? '').trim(),
@@ -390,20 +433,24 @@ function createMaterial(row, headerInfo, typeRaw, card) {
     statusLiberacao: String(releaseStatus ?? '').trim(),
     rc: String(rc ?? '').trim(),
     po: String(po ?? '').trim(),
+    transmissaoInformada: String(sourceMeta.transmissionValue ?? '').trim(),
+    origem: {
+      arquivo: String(sourceMeta.sourceName ?? '').trim(),
+      aba: String(sourceMeta.sheetName ?? '').trim(),
+      linhaExcel: sourceMeta.excelRow ?? null,
+      colunaInicial: Number(sourceMeta.columnOffset ?? 0),
+      cabecalhos: Array.isArray(sourceMeta.rawHeaders) ? sourceMeta.rawHeaders : [],
+      dadosOriginais: rawValues
+    },
     datas: dates,
     datasComplementares: complementaryDates
   }
 }
-
-function addMaterialIfUnique(target, material) {
-  const key = `${normalizeText(material.referencia)}|${normalizeText(material.descricao)}`
-  // Sem referência e sem descrição não há uma chave segura para deduplicação.
-  if (key === '|') {
-    target.push(material)
-    return
-  }
-  const exists = target.some(item => `${normalizeText(item.referencia)}|${normalizeText(item.descricao)}` === key)
-  if (!exists) target.push(material)
+function appendMaterial(target, material) {
+  // Cada linha do Excel é um registro independente. Duas linhas podem ter
+  // a mesma referência e descrição e ainda assim representar quantidades,
+  // pedidos ou posições diferentes; por isso não deduplicamos por conteúdo.
+  target.push(material)
 }
 
 function statusFromValues(values) {
@@ -474,7 +521,7 @@ export function processarDados(sheets = {}) {
         manufatura: { estrategia: '', localMontagem: '', montagemMecanica: '', medicao3D: '', bordoMaquina: '', inspecaoQualidade: '', entregaDispositivo: EMPTY_TRIPLE(), marcos: {} },
         riscoFornecedor: { saturacaoPerc: 0, nota: 'N/A' },
         pcp: null,
-        materiais: { comerciais: [], construtivos: [] },
+        materiais: { comerciais: [], construtivos: [], naoClassificados: [] },
         logisticaAdvanced: {}
       })
     }
@@ -513,7 +560,7 @@ export function processarDados(sheets = {}) {
         manufatura: { estrategia: '', localMontagem: '', montagemMecanica: '', medicao3D: '', bordoMaquina: '', inspecaoQualidade: '', entregaDispositivo: EMPTY_TRIPLE(), marcos: {} },
         riscoFornecedor: { saturacaoPerc: 0, nota: 'N/A' },
         pcp: null,
-        materiais: { comerciais: [], construtivos: [] },
+        materiais: { comerciais: [], construtivos: [], naoClassificados: [] },
         logisticaAdvanced: {}
       })
     }
@@ -553,7 +600,7 @@ export function processarDados(sheets = {}) {
         manufatura: { estrategia: '', localMontagem: '', montagemMecanica: '', medicao3D: '', bordoMaquina: '', inspecaoQualidade: '', entregaDispositivo: EMPTY_TRIPLE(), marcos: {} },
         riscoFornecedor: { saturacaoPerc: 0, nota: 'N/A' },
         pcp: null,
-        materiais: { comerciais: [], construtivos: [] },
+        materiais: { comerciais: [], construtivos: [], naoClassificados: [] },
         logisticaAdvanced: {}
       })
     }
@@ -623,9 +670,12 @@ export function processarDados(sheets = {}) {
     })
   })
 
-  // 2. Sourcing Plan: ELECT.SPLAN + MECH.SPLAN constroem projeto, operação e transmissão.
-  // Projeto vem do nome do arquivo; a coluna M só é usada como transmissão
-  // quando tem formato de ID conhecido ou corresponde exatamente a outra fonte.
+  // 2. Sourcing Plan: cada linha de dados é preservada.
+  // A coluna M só define o cartão de transmissão quando o identificador é
+  // reconhecido. Quando não é, a linha vai para MATERIAIS DA OPERAÇÃO e o
+  // conteúdo original da coluna M permanece guardado no próprio material.
+  const importAudit = []
+
   safeSheets.sourcingPlans.forEach(sourcingTable => {
     const rows = Array.isArray(sourcingTable) ? sourcingTable : sourcingTable?.rows
     const projectName = String(sourcingTable?.projectName ?? '').trim()
@@ -634,49 +684,116 @@ export function processarDados(sheets = {}) {
 
     const rangeStartRow = Number(sourcingTable?.rangeStartRow ?? 0)
     const rangeStartColumn = Number(sourcingTable?.rangeStartColumn ?? 0)
-    const headerRowNumber = Number(sourcingTable?.headerRow ?? 11)
-    const headerIndex = headerRowNumber - rangeStartRow - 1
-    const headerRow = rows[headerIndex]
-    if (!Array.isArray(headerRow)) return
+    const declaredHeaderRow = Number(sourcingTable?.headerRow ?? 11)
+    let headerIndex = declaredHeaderRow - rangeStartRow - 1
+    let headerRow = rows[headerIndex]
 
+    // Se a linha indicada pelo importador não contiver um cabeçalho válido,
+    // tenta localizar o cabeçalho sem abandonar a tabela inteira.
+    const looksLikeHeader = candidate => {
+      if (!Array.isArray(candidate)) return false
+      const values = candidate.map(normalizeText)
+      const hasOperation = values.some(value => ['op', 'operacao', 'operation'].includes(value))
+      const hasSourceField = values.some(value => (
+        value.includes('material type') ||
+        value.includes('tipo de material') ||
+        value === 'tipo' ||
+        value.includes('transmissao') ||
+        value.includes('descricao') ||
+        value.includes('quantity') ||
+        value.includes('qtde')
+      ))
+      return hasOperation && hasSourceField
+    }
+
+    if (!looksLikeHeader(headerRow)) {
+      const detected = createHeaderInfo(rows, 30)
+      if (looksLikeHeader(rows[detected.headerRow])) {
+        headerIndex = detected.headerRow
+        headerRow = rows[headerIndex]
+      } else {
+        // Sem cabeçalho identificável, processa as linhas desde o início usando
+        // as posições fixas do BRB. Não abandona a tabela inteira.
+        headerIndex = -1
+        headerRow = []
+      }
+    }
+
+    const rawHeaders = Array.isArray(headerRow) ? headerRow.map(value => unwrapCellValue(value)) : []
     const sourcingInfo = {
-      headers: headerRow.map(normalizeText),
+      headers: rawHeaders.map(normalizeText),
       headerRow: headerIndex,
       dataStart: headerIndex + 1
     }
 
-    const materialTypeIndex = 1 - rangeStartColumn // B
-    const operationIndex = 2 - rangeStartColumn // C (OP.)
-    const transmissionIndex = 12 - rangeStartColumn // M
+    const fallbackIndex = columnNumber => columnNumber - 1 - rangeStartColumn
+    const materialTypeByHeader = findColumn(sourcingInfo.headers, ['material type', 'tipo de material', 'tipo', 'type'])
+    const operationByHeader = findColumn(sourcingInfo.headers, ['operacao', 'operation', 'codigo da op', 'op'])
+    const transmissionByHeader = findColumn(sourcingInfo.headers, ['transmissao', 'id da transmissao', 'transmission', 'transm de desenhos e protocolos'])
 
-    if (materialTypeIndex < 0 || operationIndex < 0 || transmissionIndex < 0) return
+    const materialTypeIndex = materialTypeByHeader >= 0 ? materialTypeByHeader : fallbackIndex(2)
+    const operationIndex = operationByHeader >= 0 ? operationByHeader : fallbackIndex(3)
+    const transmissionIndex = transmissionByHeader >= 0 ? transmissionByHeader : fallbackIndex(13)
 
-    rows.slice(sourcingInfo.dataStart).forEach(row => {
-      if (!Array.isArray(row) || row.length === 0) return
+    const audit = {
+      arquivo: String(sourcingTable?.sourceName ?? projectName),
+      aba: String(sourcingTable?.sheetName ?? ''),
+      linhasDeDados: 0,
+      linhasVazias: 0,
+      cabecalhosRepetidos: 0,
+      materiaisPreservados: 0,
+      semTransmissaoReconhecida: 0,
+      semOperacao: 0,
+      semClassificacao: 0,
+      linksSyncplicityEncontrados: 0,
+      linksSyncplicityAssociados: 0
+    }
 
-      const rawOperation = row[operationIndex]
+    rows.slice(sourcingInfo.dataStart).forEach((row, rowOffset) => {
+      if (!Array.isArray(row) || row.every(value => !hasValue(value))) {
+        audit.linhasVazias += 1
+        return
+      }
+      audit.linhasDeDados += 1
+
+      const rawType = materialTypeIndex >= 0 ? row[materialTypeIndex] : ''
+      const rawOperation = operationIndex >= 0 ? row[operationIndex] : ''
+      const rawTransmissionOriginal = transmissionIndex >= 0
+        ? String(unwrapCellValue(row[transmissionIndex]) ?? '').trim()
+        : ''
+      const rawTransmission = cleanTr(rawTransmissionOriginal)
+
+      // Ignora somente uma repetição inequívoca da linha de cabeçalho; não
+      // descarta uma operação apenas por ter um nome incomum.
+      const normalizedTypeCell = normalizeText(rawType)
+      const normalizedOperation = normalizeText(rawOperation)
+      const normalizedTransmission = normalizeText(rawTransmission)
+      const repeatedHeader = (
+        ['material type', 'tipo de material'].includes(normalizedTypeCell) &&
+        ['op', 'operacao', 'operation'].includes(normalizedOperation)
+      ) || (
+        ['op', 'operacao', 'operation'].includes(normalizedOperation) &&
+        normalizedTransmission.includes('transmissao')
+      )
+      if (repeatedHeader) {
+        audit.cabecalhosRepetidos += 1
+        return
+      }
+
       const parsedOperation = separarLinhaOperacaoElect(rawOperation)
-      const normalizedOperation = normalizeText(parsedOperation.operacao)
-      if (['op', 'tab name', 'part number'].includes(normalizedOperation)) return
-
-      const rawTransmission = cleanTr(unwrapCellValue(row[transmissionIndex]))
-      const hasRawTransmission = hasValue(rawTransmission)
-      const transmissionKey = normalizeText(rawTransmission)
-      const transmissionIsKnown = looksLikeTransmissionId(rawTransmission) ||
-        (transmissionKey && knownExternalTransmissionIds.has(transmissionKey))
-
-      // A coluna M também contém títulos de documentos, relatórios e observações.
-      // Se estiver preenchida mas não for um ID reconhecível, não criamos cartão.
-      if (hasRawTransmission && !transmissionIsKnown) return
-
-      // A coluna C inteira é a Operação. Se estiver vazia, só usamos '-'
-      // quando existe um ID de transmissão válido para não descartar o cartão.
       const operationValue = hasValue(parsedOperation.operacao)
         ? parsedOperation.operacao
-        : (transmissionIsKnown ? '-' : '')
-      if (!operationValue) return
+        : '-'
+      if (operationValue === '-') audit.semOperacao += 1
 
-      const type = unwrapCellValue(row[materialTypeIndex])
+      const hasRawTransmission = hasValue(rawTransmission)
+      const transmissionKey = normalizeText(rawTransmission)
+      const transmissionIsKnown = hasRawTransmission && (
+        looksLikeTransmissionId(rawTransmission) ||
+        (transmissionKey && knownExternalTransmissionIds.has(transmissionKey))
+      )
+      if (hasRawTransmission && !transmissionIsKnown) audit.semTransmissaoReconhecida += 1
+
       const card = getOrCreateSourcingCard(
         projectName,
         '-',
@@ -684,18 +801,57 @@ export function processarDados(sheets = {}) {
         transmissionIsKnown ? rawTransmission : '',
         projectWBS
       )
-      if (!card) return
 
-      const material = createMaterial(row, sourcingInfo, type, card)
-      if (!material) return
+      if (!card) {
+        // O nome do projeto vem do arquivo. Se mesmo assim não for possível
+        // criar o cartão, registra o problema sem fingir que a linha foi importada.
+        audit.semClassificacao += 1
+        return
+      }
+
+      const excelRow = rangeStartRow + sourcingInfo.dataStart + rowOffset + 1
+      const rawValues = row.slice()
+      const sourceMeta = {
+        sourceName: sourcingTable?.sourceName,
+        sheetName: sourcingTable?.sheetName,
+        excelRow,
+        columnOffset: rangeStartColumn,
+        rawHeaders,
+        rawValues,
+        transmissionValue: rawTransmissionOriginal,
+        materialId: `${encodeURIComponent(projectName)}|${encodeURIComponent(String(sourcingTable?.sheetName ?? ''))}|linha-${excelRow}`
+      }
+
+      // A coluna N (SYNCPLICITY) guarda o hyperlink do registro do Sourcing Plan.
+      // Os links das duas abas (MECH.SPLAN e ELECT.SPLAN) alimentam os campos
+      // Link de Desenho 2D e Desenho 3D da Engenharia, sem inventar URLs.
+      const syncplicityIndex = findColumn(sourcingInfo.headers, ['syncplicity', 'hyperlink', 'link', 'url'])
+      const syncplicityValue = syncplicityIndex >= 0
+        ? row[syncplicityIndex]
+        : row[fallbackIndex(14)]
+      const syncplicityLink = normalizeEngineeringLink(syncplicityValue)
+      if (syncplicityLink) {
+        audit.linksSyncplicityEncontrados += 1
+        const added2D = addEngineeringLink(card.engenharia.mecanica, 'desenho2D', syncplicityValue)
+        const added3D = addEngineeringLink(card.engenharia.mecanica, 'desenho3D', syncplicityValue)
+        if (added2D || added3D) audit.linksSyncplicityAssociados += 1
+      }
+
+      const material = createMaterial(row, sourcingInfo, rawType, card, sourceMeta)
+      if (material.tipo === 'Não classificado') audit.semClassificacao += 1
 
       const target = material.tipo === 'Comercial'
         ? card.materiais.comerciais
-        : card.materiais.construtivos
-      addMaterialIfUnique(target, material)
-    })
-  })
+        : material.tipo === 'Construtivo'
+          ? card.materiais.construtivos
+          : card.materiais.naoClassificados
 
+      appendMaterial(target, material)
+      audit.materiaisPreservados += 1
+    })
+
+    importAudit.push(audit)
+  })
 
   // 3. PCP / Controle Bordo-Máquina: somente complementa cartões do BRB.
   // O PCP nunca cria uma transmissão e seus campos de engenharia não são
@@ -718,20 +874,14 @@ export function processarDados(sheets = {}) {
     const operation = readField(row, boardInfo, ['operacao', 'operation'], 2)
     const assemblyLocation = readField(row, boardInfo, ['local de montagem', 'local montagem', 'assembly location'], 4)
     const priority = readField(row, boardInfo, ['prioridade', 'priority'], 5)
-    const deliveryDate = readDate(readField(
+    // A data da coluna D (DATA DE ENTREGA) desta aba é o realizado de
+    // Bordo-máquina na seção Manufatura. Não é entrega do dispositivo.
+    const boardMachineRealizedDate = readDate(readField(
       row,
       boardInfo,
-      ['data de entrega do dispositivo', 'entrega do dispositivo', 'data de entrega', 'data entrega', 'data'],
+      ['data de entrega', 'data entrega'],
       3
     ))
-    const deliveryTriple = readDateTriple(
-      row,
-      boardInfo,
-      ['entrega do dispositivo', 'entrega dispositivo', 'data entrega dispositivo', 'device delivery', 'delivery of device']
-    )
-    if (!deliveryTriple.previsto && !deliveryTriple.planejado && !deliveryTriple.realizado && deliveryDate) {
-      deliveryTriple.previsto = deliveryDate
-    }
 
     const assembly = readField(row, boardInfo, ['montagem mecanica', 'mechanical assembly'], -1)
     const measurement3D = readField(row, boardInfo, ['medicao 3d', 'medicao tridimensional', '3d measurement'], -1)
@@ -753,19 +903,23 @@ export function processarDados(sheets = {}) {
       if (hasValue(boardMachine)) card.manufatura.bordoMaquina = String(boardMachine).trim()
       if (hasValue(tests)) card.manufatura.inspecaoQualidade = String(tests).trim()
       if (hasValue(planningStatus)) card.manufatura.statusPlanejamento = String(planningStatus).trim()
-      if (deliveryTriple.previsto || deliveryTriple.planejado || deliveryTriple.realizado) {
-        card.manufatura.entregaDispositivo = deliveryTriple
+      if (boardMachineRealizedDate) {
+        const previousDates = card.manufatura.datasMarcos?.bordoMaquina || EMPTY_TRIPLE()
+        card.manufatura.datasMarcos = {
+          ...(card.manufatura.datasMarcos || {}),
+          bordoMaquina: { ...previousDates, realizado: boardMachineRealizedDate }
+        }
       }
 
       const hasPcpData = [
-        deliveryDate, tests, observation, assembly, measurement3D,
+        boardMachineRealizedDate, tests, observation, assembly, measurement3D,
         boardMachine, planningStatus, strategy, assemblyLocation, priority
       ].some(hasValue)
 
       if (hasPcpData) {
         card.pcp = {
           ...(card.pcp || {}),
-          dataEntrega: deliveryDate,
+          dataEntregaBordoMaquina: boardMachineRealizedDate || card.pcp?.dataEntregaBordoMaquina || null,
           testes: hasValue(tests) ? String(tests).trim() : (card.pcp?.testes || ''),
           obsPcp: hasValue(observation) ? String(observation).trim() : (card.pcp?.obsPcp || '')
         }
@@ -777,8 +931,8 @@ export function processarDados(sheets = {}) {
         ...(hasValue(measurement3D) ? { medicao3D: card.manufatura.medicao3D } : {}),
         ...(hasValue(boardMachine) ? { bordoMaquina: card.manufatura.bordoMaquina } : {}),
         ...(hasValue(tests) ? { inspecaoQualidade: card.manufatura.inspecaoQualidade } : {}),
-        ...(deliveryTriple.previsto || deliveryTriple.planejado || deliveryTriple.realizado
-          ? { entregaDispositivo: deliveryTriple }
+        ...(boardMachineRealizedDate
+          ? { bordoMaquinaRealizado: boardMachineRealizedDate }
           : {})
       }
     })
@@ -817,7 +971,10 @@ export function processarDados(sheets = {}) {
       if ((isPlaceholder(card.descricao) || card.descricao === 'S/ Descrição') && descricao) {
         card.descricao = descricao
       }
-      card.qtd = readField(row, followInfo, ['quantidade', 'qtd', 'quantity'], 5) || card.qtd || 1
+      // Quantidade é dado de origem: zero e textos também são valores válidos.
+      // Só substituímos a quantidade atual quando o Follow-up realmente traz conteúdo.
+      const followUpQuantity = readField(row, followInfo, ['quantidade', 'qtd', 'quantity'], 5)
+      if (hasValue(followUpQuantity)) card.qtd = followUpQuantity
 
       const strategy = readField(row, followInfo, ['estrategia', 'make or buy', 'make buy'], 8)
       if (hasValue(strategy)) card.manufatura.estrategia = String(strategy).trim()
@@ -872,8 +1029,14 @@ export function processarDados(sheets = {}) {
 
       matchingCards.forEach(card => {
         if (hasValue(supplier)) card.manufatura.fornecedorPlanejamento = String(supplier).trim()
-        if (expectedDelivery && !card.manufatura.entregaDispositivo.previsto) {
-          card.manufatura.entregaDispositivo = { ...card.manufatura.entregaDispositivo, previsto: expectedDelivery }
+        // Preserva a data da aba de planejamento como dado de origem, mas a
+        // linha "Entrega do dispositivo" permanece intencionalmente em branco.
+        if (expectedDelivery) {
+          card.manufatura.dataEntregaPrevistaPlanejamento = expectedDelivery
+          card.pcp = {
+            ...(card.pcp || {}),
+            dataEntregaPrevistaPlanejamento: expectedDelivery
+          }
         }
         if (hasValue(planningStatus)) card.manufatura.statusPlanejamento = String(planningStatus).trim()
       })
@@ -924,7 +1087,7 @@ export function processarDados(sheets = {}) {
         id: `${transmission}-legacy-${card.materiais.comerciais.length + 1}`,
         tipo: 'Comercial',
         tag: null,
-        qtd: readField(row, info, ['quantidade', 'qtd', 'quantity'], 4) || '',
+        qtd: readField(row, info, ['quantidade', 'qtd', 'quantity'], 4) ?? '',
         descricao: String(readField(row, info, ['descricao', 'description', 'material'], 1) ?? '').trim(),
         referencia: String(readField(row, info, ['referencia', 'reference', 'part number', 'pn'], 2) ?? '').trim(),
         fabricante: String(readField(row, info, ['fabricante', 'manufacturer', 'brand'], -1) ?? '').trim(),
@@ -942,7 +1105,7 @@ export function processarDados(sheets = {}) {
         nf: readField(row, info, ['nota fiscal', 'nf'], 13) || '',
         pull: readField(row, info, ['pull', 'pull system'], 14) || ''
       }
-      addMaterialIfUnique(card.materiais.comerciais, material)
+      appendMaterial(card.materiais.comerciais, material)
 
       const freight = readField(row, info, ['incoterm', 'frete'], 21)
       const costCenter = readField(row, info, ['centro de custo', 'wbs'], 19)
@@ -1121,7 +1284,7 @@ export function processarDados(sheets = {}) {
   const uniqueLinhas = new Set(processedData.map(card => card.linha).filter(value => value && value !== 'N/A'))
   const uniqueOperacoes = new Set(processedData.map(card => card.operacao).filter(value => value && value !== 'N/A'))
 
-  return { processedData, uniqueProjetos, uniqueLinhas, uniqueOperacoes }
+  return { processedData, uniqueProjetos, uniqueLinhas, uniqueOperacoes, importAudit }
 }
 
 export const DEMO_SHEETS = {

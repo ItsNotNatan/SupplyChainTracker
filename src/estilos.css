@@ -3222,3 +3222,67 @@ body {
 
 /* Os balões de status precisam ultrapassar a borda do cartão. */
 .card.transmission-card { overflow: visible; }
+
+/* Rastreabilidade dos registros originais do Sourcing Plan */
+.material-unclassified-note {
+  margin: 0 0 .7rem;
+  color: var(--text-muted);
+  font-size: .75rem;
+  line-height: 1.45;
+}
+
+.material-unclassified {
+  border-left-color: #64748b;
+}
+
+.material-source-details {
+  margin-top: .75rem;
+  padding-top: .55rem;
+  border-top: 1px solid var(--border-mid);
+  color: var(--text-muted);
+  font-size: .68rem;
+}
+
+.material-source-details summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.material-source-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .35rem .75rem;
+  margin-top: .55rem;
+}
+
+.material-source-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: .1rem;
+  padding: .3rem .4rem;
+  border-radius: 6px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.material-source-cell strong {
+  color: var(--text-main);
+  font-size: .62rem;
+}
+
+.material-source-cell span {
+  white-space: pre-wrap;
+}
+
+.material-source-file {
+  display: block;
+  margin-top: .5rem;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 680px) {
+  .material-source-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -52,9 +52,25 @@ export default function App() {
 
     const result = processarDados(sheets)
 
+    // Integridade: uma linha não vazia do Sourcing Plan precisa virar um
+    // material preservado ou ser identificada explicitamente como cabeçalho
+    // repetido. Não permitimos publicar uma importação parcial silenciosa.
+    const importIntegrityErrors = (result.importAudit ?? []).filter(source => (
+      source.linhasDeDados !== source.materiaisPreservados + source.cabecalhosRepetidos
+    ))
+
+    if (importIntegrityErrors.length) {
+      const details = importIntegrityErrors.map(source => (
+        `${source.arquivo} / ${source.aba}: ${source.linhasDeDados - source.materiaisPreservados - source.cabecalhosRepetidos} linha(s) não preservada(s)`
+      )).join('; ')
+      throw new Error(
+        `A importação foi interrompida para evitar perda de dados. Confira: ${details}.`
+      )
+    }
+
     if (!result.processedData.length) {
       throw new Error(
-        'As abas do BRB foram lidas, mas não geraram cartões para o Monitoramento. Confira as colunas C (OP.) e M (Transmissão), os identificadores e o nome do arquivo.'
+        'As abas do BRB foram lidas, mas não geraram cartões. Confira se há linhas de dados após o cabeçalho e se o arquivo do projeto possui um nome válido.'
       )
     }
 

@@ -84,6 +84,7 @@ export default function ModalDetalhes({ card, onClose }) {
 
   const commercialItems = materials.comerciais ?? []
   const constructiveItems = materials.construtivos ?? []
+  const unclassifiedItems = materials.naoClassificados ?? []
 
   return (
     <div
@@ -116,7 +117,7 @@ export default function ModalDetalhes({ card, onClose }) {
                   </span>
 
                   <span className="badge-outline">
-                    <Hash className="icon-sm" /> Qtd: {card.qtd || 1}
+                    <Hash className="icon-sm" /> Qtd: {card.qtd ?? 1}
                   </span>
                 </div>
 
@@ -235,6 +236,29 @@ export default function ModalDetalhes({ card, onClose }) {
               </section>
             )}
 
+            {/*
+              Registros cujo tipo na coluna B não pôde ser identificado.
+              Eles continuam disponíveis nas abas de materiais, sem serem
+              classificados artificialmente como Comerciais ou Construtivos.
+            */}
+            {(showCommercial || showConstructive) && unclassifiedItems.length > 0 && (
+              <section className="detail-section material-detail-section full-width">
+                <SectionTitle
+                  icon={Package}
+                  title="Itens sem classificação na planilha"
+                  showStatus={false}
+                />
+                <p className="material-unclassified-note">
+                  Estes registros foram preservados, mas o conteúdo original da coluna B não correspondeu às classes Comercial ou Construtivo.
+                </p>
+                <MaterialListExplorer
+                  items={unclassifiedItems}
+                  category="unclassified"
+                  searchTerm={materialSearch}
+                />
+              </section>
+            )}
+
             {/* MANUFATURA: somente esta seção aparece quando selecionada. */}
             {showManufacturing && (
               <section className="detail-section full-width">
@@ -343,11 +367,11 @@ function EngineeringScheduleTable({
               const dates = deliverable.datas || {}
               const status = getMilestoneScheduleStatus(dates)
 
-              const safeLink = /^https?:\/\//i.test(
-                String(deliverable.link || '').trim()
-              )
-                ? String(deliverable.link).trim()
-                : ''
+              const safeLinks = Array.from(new Set([
+                ...(Array.isArray(deliverable.links) ? deliverable.links : []),
+                deliverable.link
+              ].map(value => String(value || '').trim())
+                .filter(value => /^https?:\/\//i.test(value))))
 
               return (
                 <tr key={key}>
@@ -376,18 +400,19 @@ function EngineeringScheduleTable({
                   <td>{formatDate(dates.realizado)}</td>
 
                   <td className="engineering-link-cell">
-                    {safeLink && (
+                    {safeLinks.map((url, linkIndex) => (
                       <a
+                        key={`${key}-link-${linkIndex}`}
                         className="engineering-deliverable-link"
-                        href={safeLink}
+                        href={url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        aria-label={`Abrir arquivo de ${label}`}
-                        title={`Abrir arquivo de ${label}`}
+                        aria-label={`Abrir link ${linkIndex + 1} de ${label}`}
+                        title={`Abrir link ${linkIndex + 1} de ${label}`}
                       >
                         <Link2 size={15} />
                       </a>
-                    )}
+                    ))}
                   </td>
                 </tr>
               )
@@ -688,14 +713,13 @@ function MaterialListExplorer({ items, category, searchTerm }) {
 
 function MaterialCard({ item, category }) {
   const isCommercial = category === 'commercial'
+  const isConstructive = category === 'constructive'
 
-  const manufacturerLabel = isCommercial
-    ? 'Fabricante'
-    : 'Construtivos'
-
-  const manufacturerValue = isCommercial
-    ? item.fabricante
-    : (item.fornecedor || item.fabricante)
+  // O campo identifica o fabricante também nos materiais construtivos.
+  // Prioriza o fabricante lido da linha original do BRB (coluna H); o
+  // fornecedor do Follow-up fica apenas como alternativa quando não houver.
+  const manufacturerLabel = 'Fabricante'
+  const manufacturerValue = item.fabricante || item.fornecedor
 
   const combinedDates = {
     ...(item.datas || {}),
@@ -710,13 +734,17 @@ function MaterialCard({ item, category }) {
   return (
     <article
       className={`material-card ${
-        isCommercial ? 'material-commercial' : 'material-constructive'
+        isCommercial ? 'material-commercial' : isConstructive ? 'material-constructive' : 'material-unclassified'
       } material-schedule-${overallStatus.code}`}
     >
       <div className="material-card-heading">
         <div>
           <div className="material-type-label">
-            {isCommercial ? 'Material comercial' : 'Material construtivo'}
+            {isCommercial
+              ? 'Material comercial'
+              : isConstructive
+                ? 'Material construtivo'
+                : `Não classificado · Tipo original: ${item.tipoOriginal || 'vazio'}`}
           </div>
 
           <h4
@@ -748,7 +776,7 @@ function MaterialCard({ item, category }) {
           label={manufacturerLabel}
           value={manufacturerValue || 'Não informado'}
         />
-        <InfoRow label="Qtd" value={item.qtd || '—'} />
+        <InfoRow label="Qtd" value={item.qtd ?? '—'} />
         <InfoRow
           label="Status da liberação"
           value={item.statusLiberacao || 'Não informado'}
@@ -756,7 +784,34 @@ function MaterialCard({ item, category }) {
         />
         <InfoRow label="Nº da RC" value={item.rc || 'Não informado'} />
         <InfoRow label="Nº da PO" value={item.po || 'Não informado'} />
+        {item.transmissaoInformada && (
+          <InfoRow label="Transmissão informada (col. M)" value={item.transmissaoInformada} />
+        )}
       </div>
+
+      {Array.isArray(item.origem?.dadosOriginais) && (
+        <details className="material-source-details">
+          <summary>
+            Conferir linha original · {item.origem.aba || 'Aba não informada'} · linha {item.origem.linhaExcel ?? '-'}
+          </summary>
+          <div className="material-source-grid">
+            {item.origem.dadosOriginais.map((value, index) => {
+              if (value === null || value === undefined || formatOriginalCell(value).trim() === '') return null
+              return (
+                <div className="material-source-cell" key={`${index}-${item.id}`}>
+                  <strong>
+                    {excelColumnLabel(index + Number(item.origem.colunaInicial || 0))} · {String(item.origem.cabecalhos?.[index] || 'Sem cabeçalho')}
+                  </strong>
+                  <span>{formatOriginalCell(value)}</span>
+                </div>
+              )
+            })}
+          </div>
+          {item.origem.arquivo && (
+            <small className="material-source-file">Arquivo: {item.origem.arquivo}</small>
+          )}
+        </details>
+      )}
 
       <DateTable
         title="Cronograma de acompanhamento"
@@ -767,14 +822,41 @@ function MaterialCard({ item, category }) {
   )
 }
 
+function formatOriginalCell(value) {
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'object') {
+    const displayValue = value.value ?? value.text ?? value.displayValue ?? value.w ?? value.v
+    if (displayValue !== undefined && displayValue !== null) return String(displayValue)
+    try {
+      return JSON.stringify(value)
+    } catch {
+      return String(value)
+    }
+  }
+  return String(value)
+}
+
+function excelColumnLabel(zeroBasedIndex) {
+  let value = zeroBasedIndex + 1
+  let label = ''
+  while (value > 0) {
+    const remainder = (value - 1) % 26
+    label = String.fromCharCode(65 + remainder) + label
+    value = Math.floor((value - 1) / 26)
+  }
+  return label
+}
+
 function ManufacturingScheduleTable({ card }) {
-  const deliveryDates = card.manufatura?.entregaDispositivo || card.pcp?.entregaDispositivo || {}
+  // Entrega do dispositivo permanece intencionalmente vazia até haver uma
+  // fonte confirmada para esse marco.
+  const boardMachineDates = card.manufatura?.datasMarcos?.bordoMaquina || {}
   const rows = [
     { key: 'montagemMecanica', label: 'Montagem mecânica', value: card.manufatura?.montagemMecanica },
     { key: 'medicao3D', label: 'Medição 3D', value: card.manufatura?.medicao3D },
-    { key: 'bordoMaquina', label: 'Bordo-máquina', value: card.manufatura?.bordoMaquina },
+    { key: 'bordoMaquina', label: 'Bordo-máquina', value: card.manufatura?.bordoMaquina, dates: boardMachineDates },
     { key: 'inspecaoQualidade', label: 'Inspeção da qualidade', value: card.manufatura?.inspecaoQualidade || card.pcp?.testes },
-    { key: 'entregaDispositivo', label: 'Entrega do dispositivo', value: '', dates: deliveryDates }
+    { key: 'entregaDispositivo', label: 'Entrega do dispositivo', value: '', dates: {} }
   ]
 
   return (
