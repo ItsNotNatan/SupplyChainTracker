@@ -853,13 +853,17 @@ export function processarDados(sheets = {}) {
     importAudit.push(audit)
   })
 
-  // 3. PCP / Controle Bordo-Máquina: somente complementa cartões do BRB.
-  // O PCP nunca cria uma transmissão e seus campos de engenharia não são
-  // usados para preencher a etapa Engenharia.
+  // 3. PCP / Controle Bordo-Máquina.
+  // A coluna B desta aba é uma fonte válida de identificação de transmissão.
+  // Quando o ID já existe no Sourcing Plan, o PCP apenas complementa o cartão.
+  // Quando não existe em nenhuma fonte que criou cartões, criamos um cartão
+  // independente, explicitamente agrupado em "SEM PROJETO VINCULADO".
+  // Não inventamos projeto/WBS nem descartamos a transmissão por falta de BRB.
   const boardInfo = createHeaderInfo(safeSheets.bordomaquina)
   safeSheets.bordomaquina.slice(boardInfo.dataStart).forEach(row => {
     if (!Array.isArray(row) || row.length < 2) return
 
+    // Coluna B (índice 1): TRANSMISSÃO.
     const transmission = cleanTr(readField(
       row,
       boardInfo,
@@ -868,10 +872,25 @@ export function processarDados(sheets = {}) {
     ))
     if (!hasTransmissionId(transmission)) return
 
-    const cards = findCardsByTransmission(transmission)
-    if (!cards.length) return
-
+    // Coluna C (índice 2): operação, quando informada.
     const operation = readField(row, boardInfo, ['operacao', 'operation'], 2)
+    let cards = findCardsByTransmission(transmission)
+
+    if (!cards.length) {
+      const standaloneCard = getOrCreateCard(transmission)
+      if (!standaloneCard) return
+
+      standaloneCard.projeto = 'SEM PROJETO VINCULADO'
+      standaloneCard.projetoWBS = ''
+      standaloneCard.linha = '-'
+      standaloneCard.linhaOp = '-'
+      standaloneCard.operacao = hasValue(operation)
+        ? String(unwrapCellValue(operation)).trim()
+        : 'N/A'
+      standaloneCard.origemCadastro = 'PCP / CONTROLE BORDOMAQUINA'
+      cards = [standaloneCard]
+    }
+
     const assemblyLocation = readField(row, boardInfo, ['local de montagem', 'local montagem', 'assembly location'], 4)
     const priority = readField(row, boardInfo, ['prioridade', 'priority'], 5)
     // A data da coluna D (DATA DE ENTREGA) desta aba é o realizado de
