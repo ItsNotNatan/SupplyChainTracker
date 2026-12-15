@@ -534,6 +534,7 @@ function collectSearchableValues(value, output = []) {
 function MaterialListExplorer({ items, category, searchTerm }) {
   const [pageSize, setPageSize] = useState(9)
   const [page, setPage] = useState(1)
+  const shouldPaginate = category === 'unclassified'
 
   const filteredItems = useMemo(() => {
     const normalizedTerm = normalizeFilter(searchTerm)
@@ -557,19 +558,16 @@ function MaterialListExplorer({ items, category, searchTerm }) {
   const safePage = Math.min(page, totalPages)
   const startIndex = (safePage - 1) * pageSize
 
-  const visibleItems = filteredItems.slice(
-    startIndex,
-    startIndex + pageSize
-  )
+  // Comerciais e Construtivos exibem todos os materiais, sem paginação interna.
+  // A paginação permanece apenas para registros sem classificação.
+  const visibleItems = shouldPaginate
+    ? filteredItems.slice(startIndex, startIndex + pageSize)
+    : filteredItems
 
-  const firstVisible = filteredItems.length
-    ? startIndex + 1
-    : 0
-
-  const lastVisible = Math.min(
-    startIndex + pageSize,
-    filteredItems.length
-  )
+  const firstVisible = filteredItems.length ? startIndex + 1 : 0
+  const lastVisible = shouldPaginate
+    ? Math.min(startIndex + pageSize, filteredItems.length)
+    : filteredItems.length
 
   useEffect(() => {
     setPage(1)
@@ -599,22 +597,22 @@ function MaterialListExplorer({ items, category, searchTerm }) {
           {searchTerm ? ' nesta pesquisa' : ''}
         </span>
 
-        <label>
-          Itens por página
+        {shouldPaginate && (
+          <label>
+            Itens por página
 
-          <select
-            value={pageSize}
-            onChange={event =>
-              setPageSize(Number(event.target.value))
-            }
-          >
-            {PAGE_SIZE_OPTIONS.map(size => (
-              <option key={size} value={size}>
-                {size}
-              </option>
-            ))}
-          </select>
-        </label>
+            <select
+              value={pageSize}
+              onChange={event => setPageSize(Number(event.target.value))}
+            >
+              {PAGE_SIZE_OPTIONS.map(size => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
 
       {visibleItems.length > 0 ? (
@@ -637,10 +635,10 @@ function MaterialListExplorer({ items, category, searchTerm }) {
         </EmptyMessage>
       )}
 
-      {filteredItems.length > 0 && totalPages > 1 && (
+      {shouldPaginate && filteredItems.length > 0 && totalPages > 1 && (
         <nav
           className="material-pagination"
-          aria-label="Paginação dos materiais"
+          aria-label="Paginação dos materiais sem classificação"
         >
           <span className="material-pagination-range">
             Exibindo {firstVisible}–{lastVisible} de {filteredItems.length}
@@ -659,9 +657,7 @@ function MaterialListExplorer({ items, category, searchTerm }) {
 
             <button
               type="button"
-              onClick={() =>
-                setPage(current => Math.max(1, current - 1))
-              }
+              onClick={() => setPage(current => Math.max(1, current - 1))}
               disabled={safePage === 1}
               aria-label="Página anterior"
               title="Página anterior"
@@ -675,9 +671,7 @@ function MaterialListExplorer({ items, category, searchTerm }) {
                 key={pageNumber}
                 className={safePage === pageNumber ? 'active' : ''}
                 onClick={() => setPage(pageNumber)}
-                aria-current={
-                  safePage === pageNumber ? 'page' : undefined
-                }
+                aria-current={safePage === pageNumber ? 'page' : undefined}
               >
                 {pageNumber}
               </button>
@@ -685,9 +679,7 @@ function MaterialListExplorer({ items, category, searchTerm }) {
 
             <button
               type="button"
-              onClick={() =>
-                setPage(current => Math.min(totalPages, current + 1))
-              }
+              onClick={() => setPage(current => Math.min(totalPages, current + 1))}
               disabled={safePage === totalPages}
               aria-label="Próxima página"
               title="Próxima página"

@@ -4,11 +4,9 @@ import {
   FilterX,
   SearchX,
   ChevronDown,
+  ChevronsDown,
+  ChevronsUp,
   Search,
-  Building2,
-  GitBranch,
-  Cog,
-  Folder,
   AlertCircle,
   Calendar,
   Check,
@@ -19,6 +17,14 @@ import CardTransmissao from '../componentes/CardTransmissao.jsx'
 import FiltroMultiplo from '../componentes/FiltroMultiplo.jsx'
 import ModalDetalhes from '../componentes/ModalDetalhes.jsx'
 import { getTransmissionScheduleStatus } from '../utils/statusCronograma.js'
+
+// Ícones escolhidos pelo Felipe na reunião de 27/11/2026.
+// As imagens são servidas diretamente pelo CDN do Flaticon.
+const HIERARCHY_ICONS = {
+  project: 'https://cdn-icons-png.flaticon.com/512/1659/1659067.png',
+  line: 'https://cdn-icons-png.flaticon.com/512/15411/15411962.png',
+  operation: 'https://cdn-icons-png.flaticon.com/512/9791/9791676.png'
+}
 
 const PAGE_SIZE = 50
 
@@ -188,13 +194,19 @@ function groupByProjectLineOperation(cards) {
 
           operations: Array.from(line.operations.values())
             .sort((a, b) => compareLabels(a.label, b.label))
+            .map(operation => ({
+              ...operation,
+              cards: [...operation.cards].sort((a, b) =>
+                compareLabels(String(a.id || ''), String(b.id || ''))
+              )
+            }))
         }))
     }))
 }
 
 /**
- * Começa com toda a hierarquia recolhida para manter o Monitoramento compacto.
- * As chaves seguem exatamente o mesmo padrão usado pelos botões de expansão.
+ * Gera as chaves de todos os níveis para a ação "Recolher tudo".
+ * Uma lista vazia de chaves recolhidas mantém a hierarquia totalmente expandida.
  */
 function getCollapsedHierarchyKeys(cards) {
   const collapsed = new Set()
@@ -229,15 +241,11 @@ export default function Visualizacao({
   onStatusCountsChange
 }) {
   const [page, setPage] = useState(1)
-  const [collapsedGroups, setCollapsedGroups] = useState(
-    () => getCollapsedHierarchyKeys(processedData)
-  )
+  const [collapsedGroups, setCollapsedGroups] = useState(() => new Set())
 
-  // Sempre que uma nova importação substituir os dados, recomeça recolhido.
-  // Ao navegar para fora e voltar ao Monitoramento, o componente também
-  // inicializa novamente com todos os níveis compactados.
+  // Sempre inicia e reinicia com todos os projetos, linhas e operações expandidos.
   useEffect(() => {
-    setCollapsedGroups(getCollapsedHierarchyKeys(processedData))
+    setCollapsedGroups(new Set())
   }, [processedData])
 
   // =========================================================
@@ -429,6 +437,14 @@ export default function Visualizacao({
     })
   }
 
+  const expandAllGroups = () => {
+    setCollapsedGroups(new Set())
+  }
+
+  const collapseAllGroups = () => {
+    setCollapsedGroups(getCollapsedHierarchyKeys(filtered))
+  }
+
   // =========================================================
   // LIMPEZA DOS FILTROS
   // =========================================================
@@ -545,6 +561,27 @@ export default function Visualizacao({
             </div>
           ) : (
             <>
+              <div className="hierarchy-actions" aria-label="Controles de expansão da hierarquia">
+                <button
+                  type="button"
+                  className="hierarchy-action-button"
+                  onClick={expandAllGroups}
+                  title="Expandir tudo"
+                  aria-label="Expandir tudo"
+                >
+                  <ChevronsDown size={16} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="hierarchy-action-button"
+                  onClick={collapseAllGroups}
+                  title="Recolher tudo"
+                  aria-label="Recolher tudo"
+                >
+                  <ChevronsUp size={16} aria-hidden="true" />
+                </button>
+              </div>
+
               <div className="transmission-hierarchy">
 
                 {hierarchy.map(project => (
@@ -576,9 +613,13 @@ export default function Visualizacao({
                           size={17}
                         />
 
-                        <Building2
-                          className="hierarchy-heading-icon"
+                        <img
+                          src={HIERARCHY_ICONS.project}
+                          className="hierarchy-heading-icon hierarchy-flaticon-icon"
+                          alt=""
                           aria-hidden="true"
+                          loading="lazy"
+                          decoding="async"
                         />
 
                         <h2>{project.label}</h2>
@@ -626,9 +667,13 @@ export default function Visualizacao({
                                     size={15}
                                   />
 
-                                  <GitBranch
-                                    className="hierarchy-line-icon"
+                                  <img
+                                    src={HIERARCHY_ICONS.line}
+                                    className="hierarchy-line-icon hierarchy-flaticon-icon"
+                                    alt=""
                                     aria-hidden="true"
+                                    loading="lazy"
+                                    decoding="async"
                                   />
 
                                   <h3>{line.label}</h3>
@@ -676,9 +721,13 @@ export default function Visualizacao({
                                               size={14}
                                             />
 
-                                            <Cog
-                                              size={16}
+                                            <img
+                                              src={HIERARCHY_ICONS.operation}
+                                              className="hierarchy-line-icon hierarchy-flaticon-icon"
+                                              alt=""
                                               aria-hidden="true"
+                                              loading="lazy"
+                                              decoding="async"
                                             />
 
                                             <h4>{operation.label}</h4>

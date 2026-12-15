@@ -102,14 +102,16 @@ export default function FiltroMultiplo({
     onChange?.([])
   }
 
-  // Agora mostra os nomes selecionados em vez da quantidade.
+  // O filtro mostra somente a quantidade selecionada, sem listar os nomes.
+  const selectedCountLabel = selectedValues.length === 1
+    ? '1 selecionado'
+    : `${selectedValues.length} selecionados`
+
   const triggerDescription = selectedValues.length === 0
     ? placeholder
-    : selectedValues.join(', ')
+    : selectedCountLabel
 
-  const menuSelectionDescription = selectedValues.length === 0
-    ? '0 selecionado(s)'
-    : `Selecionados: ${selectedValues.join(', ')}`
+  const menuSelectionDescription = selectedCountLabel
 
   return (
     <div

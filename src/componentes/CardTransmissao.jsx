@@ -29,20 +29,21 @@ export default function CardTransmissao({ card, onSelect, index = 0 }) {
       className="card transmission-card"
       style={{ animationDelay: `${Math.min(index * 40, 480)}ms` }}
     >
-      <div className="card-header transmission-card-header">
+      <div className="transmission-card-heading">
         <span
           className="transmission-card-kind"
           title={card.virtual ? 'Agrupamento virtual por operação' : 'Transmissão'}
         >
           <Folder size={15} />
         </span>
+        <h3 className="card-title transmission-title" title={card.id || '-'}>{card.id || '-'}</h3>
+      </div>
 
+      <div className="transmission-card-quantity-row">
         <span className="card-tag card-tag-quantity transmission-card-quantity">
           <Hash className="icon-inline" /> Qtd: {card.qtd || 1}
         </span>
       </div>
-
-      <h3 className="card-title transmission-title">{card.id || '-'}</h3>
 
       <p className="card-desc">
         <strong>Descrição:</strong> {card.descricao || '-'}

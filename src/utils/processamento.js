@@ -406,7 +406,7 @@ function createMaterial(row, headerInfo, typeRaw, card, sourceMeta = {}) {
   const manufacturer = readField(row, headerInfo, ['fabricante', 'manufacturer', 'marca', 'brand'], excelColumnIndex(8))
   const supplier = readField(row, headerInfo, ['fornecedor', 'supplier', 'vendor'])
   const releaseStatus = readField(row, headerInfo, ['status da liberacao', 'status liberacao', 'release status', 'liberacao status'], excelColumnIndex(18))
-  const rc = readField(row, headerInfo, ['numero da rc', 'n da rc', 'no da rc', 'rc', 'requisicao de compra'])
+  const rc = readField(row, headerInfo, ['numero da rc', 'n da rc', 'no da rc', 'aj num ra', 'rc', 'requisicao de compra'])
   const sapId = readField(row, headerInfo, ['num sap id', 'numero sap id', 'sap id'], excelColumnIndex(19))
   const po = readField(row, headerInfo, [
     'numero da po', 'n da po', 'no da po', 'num o c', 'numero o c',
@@ -1018,7 +1018,7 @@ export function processarDados(sheets = {}) {
         des2D: readEngineeringValue(row, followInfo, ['desenho 2d', 'projeto 2d'], 24) || card.construtivo?.des2D || 'Não mapeado',
         des3D: readEngineeringValue(row, followInfo, ['desenho 3d', 'projeto 3d'], 25) || card.construtivo?.des3D || 'Não mapeado',
         dtNecessidade: readDate(readField(row, followInfo, ['data necessidade', 'dt necessidade'], 27)) || card.construtivo?.dtNecessidade || null,
-        rc: String(readField(row, followInfo, ['numero da rc', 'n da rc', 'rc'], 35) ?? card.construtivo?.rc ?? '').trim(),
+        rc: String(readField(row, followInfo, ['numero da rc', 'n da rc', 'aj num ra', 'rc'], 35) ?? card.construtivo?.rc ?? '').trim(),
         dtRc: readDate(readField(row, followInfo, ['data rc', 'dt rc', 'emissao rc'], 36)) || card.construtivo?.dtRc || null,
         oc: String(readField(row, followInfo, ['numero da po', 'n da po', 'po', 'oc'], 37) ?? card.construtivo?.oc ?? '').trim(),
         dtOc: readDate(readField(row, followInfo, ['data po', 'data pedido', 'dt po', 'dt oc'], 38)) || card.construtivo?.dtOc || null
@@ -1112,7 +1112,7 @@ export function processarDados(sheets = {}) {
         fabricante: String(readField(row, info, ['fabricante', 'manufacturer', 'brand'], -1) ?? '').trim(),
         fornecedor: String(readField(row, info, ['fornecedor', 'supplier', 'vendor'], 11) ?? '').trim(),
         statusLiberacao: String(readField(row, info, ['status liberacao', 'status da liberacao', 'release status'], -1) ?? '').trim(),
-        rc: String(readField(row, info, ['numero da rc', 'n da rc', 'rc'], 5) ?? '').trim(),
+        rc: String(readField(row, info, ['numero da rc', 'n da rc', 'aj num ra', 'rc'], 5) ?? '').trim(),
         po: String(readField(row, info, ['numero da po', 'n da po', 'po', 'oc'], 9) ?? '').trim(),
         datas: {
           liberacao: EMPTY_TRIPLE(),
