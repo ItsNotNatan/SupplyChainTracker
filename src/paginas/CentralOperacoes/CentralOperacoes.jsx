@@ -1,3 +1,4 @@
+
 import React from 'react'
 import { Eye, Settings, ArrowRight } from 'lucide-react'
 import './CentralOperacoes.css'

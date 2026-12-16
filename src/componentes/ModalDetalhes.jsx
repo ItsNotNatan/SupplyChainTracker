@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useState } from 'react'
 import {
   X, Hash, PenTool, Package, Settings, Factory,
@@ -97,11 +98,10 @@ export default function ModalDetalhes({ card, onClose }) {
           <div className="modal-header-info">
             <div className="modal-header-main">
               <div className="modal-heading-copy">
-                <h2 className="modal-title">{card.id}</h2>
-
+                {/* Somente Projeto, Linha e Operação ficam acima do nome da transmissão. */}
                 <div
                   className="modal-tags modal-tags-inline"
-                  aria-label="Identificação da transmissão"
+                  aria-label="Projeto, linha e operação"
                 >
                   <span className="badge-outline">
                     Projeto: {formatInfoValue(card.projeto)}
@@ -114,7 +114,15 @@ export default function ModalDetalhes({ card, onClose }) {
                   <span className="badge-outline">
                     Operação: {formatInfoValue(card.operacao)}
                   </span>
+                </div>
 
+                <h2 className="modal-title">{card.id}</h2>
+
+                {/* Quantidade continua abaixo do nome da transmissão. */}
+                <div
+                  className="modal-tags modal-tags-inline modal-quantity-inline"
+                  aria-label="Quantidade da transmissão"
+                >
                   <span className="badge-outline">
                     <Hash className="icon-sm" /> Qtd: {card.qtd ?? 1}
                   </span>

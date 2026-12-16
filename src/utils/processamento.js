@@ -406,7 +406,7 @@ function createMaterial(row, headerInfo, typeRaw, card, sourceMeta = {}) {
   const manufacturer = readField(row, headerInfo, ['fabricante', 'manufacturer', 'marca', 'brand'], excelColumnIndex(8))
   const supplier = readField(row, headerInfo, ['fornecedor', 'supplier', 'vendor'])
   const releaseStatus = readField(row, headerInfo, ['status da liberacao', 'status liberacao', 'release status', 'liberacao status'], excelColumnIndex(18))
-  const rc = readField(row, headerInfo, ['numero da rc', 'n da rc', 'no da rc', 'aj num ra', 'rc', 'requisicao de compra'])
+  const rc = readField(row, headerInfo, ['numero da rc', 'n da rc', 'no da rc', 'aj num ra', 'rc', 'requisicao de compra'], excelColumnIndex(36)) // Coluna AJ: número da RC, mesmo sem cabeçalho
   const sapId = readField(row, headerInfo, ['num sap id', 'numero sap id', 'sap id'], excelColumnIndex(19))
   const po = readField(row, headerInfo, [
     'numero da po', 'n da po', 'no da po', 'num o c', 'numero o c',

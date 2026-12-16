@@ -4,8 +4,8 @@ import {
   FilterX,
   SearchX,
   ChevronDown,
-  ChevronsDown,
-  ChevronsUp,
+  Expand,
+  Shrink,
   Search,
   AlertCircle,
   Calendar,
@@ -542,6 +542,30 @@ export default function Visualizacao({
             <FilterX size={17} />
           </button>
 
+          <div
+            className="hierarchy-actions filters-hierarchy-actions"
+            aria-label="Controles de expansão da hierarquia"
+          >
+            <button
+              type="button"
+              className="hierarchy-action-button"
+              onClick={expandAllGroups}
+              data-tooltip="Expandir tudo"
+              aria-label="Expandir tudo"
+            >
+              <Expand size={19} strokeWidth={2.5} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="hierarchy-action-button"
+              onClick={collapseAllGroups}
+              data-tooltip="Recolher tudo"
+              aria-label="Recolher tudo"
+            >
+              <Shrink size={19} strokeWidth={2.5} aria-hidden="true" />
+            </button>
+          </div>
+
         </div>
 
         {/* CARTÕES E HIERARQUIA */}
@@ -561,27 +585,6 @@ export default function Visualizacao({
             </div>
           ) : (
             <>
-              <div className="hierarchy-actions" aria-label="Controles de expansão da hierarquia">
-                <button
-                  type="button"
-                  className="hierarchy-action-button"
-                  onClick={expandAllGroups}
-                  title="Expandir tudo"
-                  aria-label="Expandir tudo"
-                >
-                  <ChevronsDown size={16} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className="hierarchy-action-button"
-                  onClick={collapseAllGroups}
-                  title="Recolher tudo"
-                  aria-label="Recolher tudo"
-                >
-                  <ChevronsUp size={16} aria-hidden="true" />
-                </button>
-              </div>
-
               <div className="transmission-hierarchy">
 
                 {hierarchy.map(project => (

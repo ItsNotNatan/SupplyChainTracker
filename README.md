@@ -178,7 +178,7 @@ A versão inclui os ajustes de cabeçalho, indicadores coloridos, dicas de statu
 
 ### Logotipo COMAU
 
-O PNG oficial não estava presente na exportação enviada. Para que a aplicação compile sem depender de um arquivo ausente, o cabeçalho e a tela inicial usam o fallback tipográfico “COMAU”, já previsto nos estilos do projeto. O arquivo `public/logo-comau.svg` incluído nesta versão é somente um favicon tipográfico provisório, não o logotipo oficial.
+O PNG original não estava presente na exportação enviada. O projeto usa `public/logo-comau.svg` como fallback e procura automaticamente `public/logo-comau.png` primeiro. Quando o arquivo original estiver disponível, coloque-o nesse caminho para que a interface use o PNG sem alterar o código.
 
 ### Executar
 
@@ -186,7 +186,3 @@ O PNG oficial não estava presente na exportação enviada. Para que a aplicaç�
 npm install
 npm run dev
 ```
-
-## Deploy na máquina servidora
-
-O pacote completo inclui a pasta `Deploy`, separada do código versionado. Para instalar em Windows, extraia o pacote e execute `Deploy\INICIAR-SUPPLYCHAINTRACKER.bat`. O gerenciador clona/atualiza o repositório GitHub `ItsNotNatan/SupplyChainTracker`, compila o React/Vite e publica o conteúdo de `dist` na porta 5173. Consulte `Deploy\README-DEPLOY.md` para detalhes e limitações do armazenamento local do navegador.
