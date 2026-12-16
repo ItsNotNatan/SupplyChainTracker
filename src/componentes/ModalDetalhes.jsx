@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from 'react'
 import {
   X, Hash, PenTool, Package, Settings, Factory,
@@ -98,10 +97,11 @@ export default function ModalDetalhes({ card, onClose }) {
           <div className="modal-header-info">
             <div className="modal-header-main">
               <div className="modal-heading-copy">
-                {/* Somente Projeto, Linha e Operação ficam acima do nome da transmissão. */}
+                <h2 className="modal-title">{card.id}</h2>
+
                 <div
                   className="modal-tags modal-tags-inline"
-                  aria-label="Projeto, linha e operação"
+                  aria-label="Identificação da transmissão"
                 >
                   <span className="badge-outline">
                     Projeto: {formatInfoValue(card.projeto)}
@@ -114,15 +114,7 @@ export default function ModalDetalhes({ card, onClose }) {
                   <span className="badge-outline">
                     Operação: {formatInfoValue(card.operacao)}
                   </span>
-                </div>
 
-                <h2 className="modal-title">{card.id}</h2>
-
-                {/* Quantidade continua abaixo do nome da transmissão. */}
-                <div
-                  className="modal-tags modal-tags-inline modal-quantity-inline"
-                  aria-label="Quantidade da transmissão"
-                >
                   <span className="badge-outline">
                     <Hash className="icon-sm" /> Qtd: {card.qtd ?? 1}
                   </span>
@@ -252,12 +244,9 @@ export default function ModalDetalhes({ card, onClose }) {
               <section className="detail-section material-detail-section full-width">
                 <SectionTitle
                   icon={Package}
-                  title="Itens sem classificação na planilha"
+                  title="Materiais adicionais"
                   showStatus={false}
                 />
-                <p className="material-unclassified-note">
-                  Estes registros foram preservados, mas o conteúdo original da coluna B não correspondeu às classes Comercial ou Construtivo.
-                </p>
                 <MaterialListExplorer
                   items={unclassifiedItems}
                   category="unclassified"
@@ -500,15 +489,6 @@ function MaterialGlobalSearch({ value, onChange }) {
           aria-label="Pesquisar em todos os materiais"
         />
 
-        {value && (
-          <button
-            type="button"
-            onClick={() => onChange('')}
-            aria-label="Limpar pesquisa"
-          >
-            <X size={16} />
-          </button>
-        )}
       </label>
     </div>
   )
@@ -571,11 +551,6 @@ function MaterialListExplorer({ items, category, searchTerm }) {
     ? filteredItems.slice(startIndex, startIndex + pageSize)
     : filteredItems
 
-  const firstVisible = filteredItems.length ? startIndex + 1 : 0
-  const lastVisible = shouldPaginate
-    ? Math.min(startIndex + pageSize, filteredItems.length)
-    : filteredItems.length
-
   useEffect(() => {
     setPage(1)
   }, [searchTerm, pageSize, items])
@@ -594,17 +569,8 @@ function MaterialListExplorer({ items, category, searchTerm }) {
 
   return (
     <div className="material-list-browser">
-      <div className="material-list-summary">
-        <span>
-          {filteredItems.length}{' '}
-          {filteredItems.length === 1
-            ? 'material encontrado'
-            : 'materiais encontrados'}
-
-          {searchTerm ? ' nesta pesquisa' : ''}
-        </span>
-
-        {shouldPaginate && (
+      {shouldPaginate && (
+        <div className="material-list-summary">
           <label>
             Itens por página
 
@@ -619,8 +585,8 @@ function MaterialListExplorer({ items, category, searchTerm }) {
               ))}
             </select>
           </label>
-        )}
-      </div>
+        </div>
+      )}
 
       {visibleItems.length > 0 ? (
         <div className="material-list">
@@ -645,12 +611,8 @@ function MaterialListExplorer({ items, category, searchTerm }) {
       {shouldPaginate && filteredItems.length > 0 && totalPages > 1 && (
         <nav
           className="material-pagination"
-          aria-label="Paginação dos materiais sem classificação"
+          aria-label="Paginação de materiais adicionais"
         >
-          <span className="material-pagination-range">
-            Exibindo {firstVisible}–{lastVisible} de {filteredItems.length}
-          </span>
-
           <div className="material-pagination-buttons">
             <button
               type="button"
@@ -743,7 +705,7 @@ function MaterialCard({ item, category }) {
               ? 'Material comercial'
               : isConstructive
                 ? 'Material construtivo'
-                : `Não classificado · Tipo original: ${item.tipoOriginal || 'vazio'}`}
+                : 'Material adicional'}
           </div>
 
           <h4
@@ -788,29 +750,6 @@ function MaterialCard({ item, category }) {
         )}
       </div>
 
-      {Array.isArray(item.origem?.dadosOriginais) && (
-        <details className="material-source-details">
-          <summary>
-            Conferir linha original · {item.origem.aba || 'Aba não informada'} · linha {item.origem.linhaExcel ?? '-'}
-          </summary>
-          <div className="material-source-grid">
-            {item.origem.dadosOriginais.map((value, index) => {
-              if (value === null || value === undefined || formatOriginalCell(value).trim() === '') return null
-              return (
-                <div className="material-source-cell" key={`${index}-${item.id}`}>
-                  <strong>
-                    {excelColumnLabel(index + Number(item.origem.colunaInicial || 0))} · {String(item.origem.cabecalhos?.[index] || 'Sem cabeçalho')}
-                  </strong>
-                  <span>{formatOriginalCell(value)}</span>
-                </div>
-              )
-            })}
-          </div>
-          {item.origem.arquivo && (
-            <small className="material-source-file">Arquivo: {item.origem.arquivo}</small>
-          )}
-        </details>
-      )}
 
       <DateTable
         title="Cronograma de acompanhamento"
@@ -821,30 +760,6 @@ function MaterialCard({ item, category }) {
   )
 }
 
-function formatOriginalCell(value) {
-  if (value === null || value === undefined) return ''
-  if (typeof value === 'object') {
-    const displayValue = value.value ?? value.text ?? value.displayValue ?? value.w ?? value.v
-    if (displayValue !== undefined && displayValue !== null) return String(displayValue)
-    try {
-      return JSON.stringify(value)
-    } catch {
-      return String(value)
-    }
-  }
-  return String(value)
-}
-
-function excelColumnLabel(zeroBasedIndex) {
-  let value = zeroBasedIndex + 1
-  let label = ''
-  while (value > 0) {
-    const remainder = (value - 1) % 26
-    label = String.fromCharCode(65 + remainder) + label
-    value = Math.floor((value - 1) / 26)
-  }
-  return label
-}
 
 function ManufacturingScheduleTable({ card }) {
   // Entrega do dispositivo permanece intencionalmente vazia até haver uma
