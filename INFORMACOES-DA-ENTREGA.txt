@@ -1,0 +1,52 @@
+INFORMACOES DA ENTREGA — SUPPLYCHAINTRACKER
+============================================
+
+Base utilizada
+--------------
+O codigo-fonte foi extraido do arquivo Pasted text(20261215-175308).txt enviado nesta conversa.
+Foram preservadas as 32 secoes FILE encontradas no arquivo. O arquivo raiz
+solicitacoesService.js foi mantido porque veio na exportacao e tambem aparece
+na raiz publica do repositorio GitHub, mas nao e importado pelo frontend React/Vite.
+Seu conteudo referencia dependencias de backend que nao fazem parte deste frontend.
+
+Ajustes estritamente necessarios
+--------------------------------
+1. src/componentes/Cabecalho.jsx: removida a importacao estatica de
+   src/assets/logo-comau.png, pois o PNG nao veio no arquivo-fonte. O componente
+   agora usa o fallback tipografico COMAU ja estilizado em src/estilos.css.
+2. index.html: favicon apontado para /logo-comau.svg.
+3. public/logo-comau.svg: fallback tipografico temporario criado para o favicon.
+   Nao e o logotipo oficial COMAU.
+4. .gitignore: adicionadas exclusoes comuns para node_modules e dist.
+5. README.md: corrigida a explicacao do fallback do logotipo e acrescentada a
+   referencia ao deploy.
+
+Arquivos citados no INVENTARIO-ARQUIVOS.txt, mas ausentes do arquivo-fonte
+-------------------------------------------------------------------------
+- ALTERACOES-IMPLEMENTADAS.md
+- ATUALIZACAO-REUNIAO-27-11-2026.md
+- INSTRUCOES-ATUALIZACAO.md
+- LEIA-ME-TOPICO-2.md
+- TOPICO-2-CARDS-E-FILTROS.md
+
+O package-lock.json tambem nao estava entre as 32 secoes extraidas. O repositorio
+GitHub publico exibe esse arquivo; o deploy clona a branch main diretamente e
+usa o lockfile encontrado no clone. Na pasta de snapshot, npm install pode
+criar um novo package-lock.json ao instalar dependencias.
+
+Deploy
+------
+O deploy esta na pasta irma Deploy, fora do snapshot do codigo. Ele clona o
+repositorio GitHub em SupplyChainTracker-Sistema, gera o build em
+Deploy/Publicacao e serve o frontend na porta 5173.
+
+Armazenamento dos dados
+-----------------------
+A Area do Administrador usa IndexedDB do navegador (banco local
+supply-chain-tracker-admin). Os dados importados ficam no navegador de cada
+usuario e nao sao enviados para um banco central pelo codigo fornecido. Os
+backups .bundle do deploy guardam apenas o historico Git do codigo, nao os dados
+locais dos navegadores.
+
+O deploy nao modifica o repositorio GitHub nem publica commits. Ele apenas clona,
+compila, serve e acompanha a branch main quando executado na maquina Windows.

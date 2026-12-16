@@ -32,3 +32,8 @@ src/utils/processamento.js
 src/utils/statusCronograma.js
 src/utils/useAnimatedCounter.js
 vite.config.js
+.gitignore
+INFORMACOES-DA-ENTREGA.txt
+public/logo-comau.svg
+solicitacoesService.js
+src/paginas/teste.js

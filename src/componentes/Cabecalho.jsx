@@ -1,8 +1,6 @@
-import { useState } from 'react'
 import {
   Home, Folder, AlertCircle, Calendar, Check, CheckCheck
 } from 'lucide-react'
-import logoComau from '../assets/logo-comau.png'
 
 const STATUS_KPIS = [
   { key: 'all', tone: 'total', Icon: Folder, tooltip: 'Quantidade total de transmissões' },
@@ -13,17 +11,16 @@ const STATUS_KPIS = [
 ]
 
 function BrandLogo({ className = '' }) {
-  const [useFallback, setUseFallback] = useState(false)
-
+  // O arquivo PNG oficial nao veio na exportacao recebida. O projeto ja possui
+  // estilos para o fallback tipografico, portanto nao dependemos de um asset ausente.
   return (
-    <img
-      src={useFallback ? '/logo-comau.svg' : logoComau}
-      onError={() => {
-        if (!useFallback) setUseFallback(true)
-      }}
-      alt="COMAU"
-      className={className}
-    />
+    <span
+      className={`header-comau-wordmark ${className}`.trim()}
+      role="img"
+      aria-label="COMAU"
+    >
+      COMAU
+    </span>
   )
 }
 
